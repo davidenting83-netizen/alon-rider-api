@@ -1,0 +1,1099 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}</style></head><body><title>Sakay Alon</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,600;1,700;1,800&display=swap">
+<style>
+/* Layout: full-screen ocean, HUD pinned to corners, touch pads at the bottom. Single dark look. */
+:root{
+  color-scheme:dark;
+  --deep:#04202c; --glass:rgba(3,24,34,.62); --line:rgba(190,240,236,.22);
+  --foam:#f1fbfa; --mist:#a9cfd0; --jersey:#ffc629; --reef:#27d3bd; --danger:#ff7a59;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif;
+  --body:"Barlow",system-ui,sans-serif;
+}
+html,body{height:100%;overflow:hidden}
+body{background:var(--deep);color:var(--foam);font-family:var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;z-index:2;pointer-events:none}
+#stats{top:calc(env(safe-area-inset-top,0px) + 12px);left:max(16px,env(safe-area-inset-left,0px));display:flex;gap:8px}
+.stat{background:var(--glass);border:1px solid var(--line);border-radius:4px;padding:6px 12px 8px;min-width:68px}
+.stat span{display:block;font-size:12px;color:var(--mist)}
+.stat b{font-family:var(--display);font-style:italic;font-weight:800;font-size:28px;line-height:1;font-variant-numeric:tabular-nums}
+.stat small{font-size:12px;color:var(--mist);margin-left:3px}
+#tools{top:calc(env(safe-area-inset-top,0px) + 84px);left:max(16px,env(safe-area-inset-left,0px));display:flex;gap:8px;pointer-events:auto}
+button{font:600 14px var(--body);color:var(--foam);background:var(--glass);border:1px solid var(--line);border-radius:4px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--reef)}
+button:focus-visible{outline:2px solid var(--jersey);outline-offset:2px}
+#status{left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 132px);white-space:nowrap;
+  font-family:var(--display);font-style:italic;font-weight:700;font-size:24px;color:var(--jersey);text-shadow:0 2px 8px rgba(0,20,28,.8)}
+#status.bad{color:var(--danger)}
+#status.good{color:var(--reef)}
+#fade{position:fixed;z-index:1;inset:0;background:var(--deep);opacity:0;pointer-events:none}
+#pads{left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;justify-content:space-between;align-items:flex-end}
+.group{display:flex;gap:10px;pointer-events:auto}
+.group.col{flex-direction:column}
+.pad{width:70px;height:62px;font:700 17px var(--display);touch-action:none;user-select:none;-webkit-user-select:none;padding:0}
+.pad.on{background:var(--jersey);color:#1b1300;border-color:var(--jersey)}
+#start{position:fixed;z-index:3;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:linear-gradient(180deg,rgba(3,20,30,.15),rgba(3,20,30,.55))}
+.card{width:min(430px,100%);max-height:100%;overflow:auto;background:rgba(3,24,34,.86);border:1px solid var(--line);border-radius:6px;padding:20px 22px 22px;box-sizing:border-box}
+h1{font-family:var(--display);font-style:italic;font-weight:800;font-size:52px;line-height:.95;margin:0}
+.card p{margin:8px 0 14px;font-size:15px;line-height:1.45;color:var(--mist)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 18px;font-size:14px}
+dt{font-weight:600;color:var(--jersey);white-space:nowrap}
+dd{margin:0}
+#side{left:max(16px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 166px);max-width:62vw}
+#combo{font:800 italic 30px var(--display);color:var(--jersey);text-shadow:0 2px 8px rgba(0,20,28,.8)}
+#goal{display:inline-block;margin-top:4px;background:var(--glass);border:1px solid var(--line);border-radius:4px;padding:4px 9px;font-size:13px;color:var(--mist)}
+#tube{position:fixed;z-index:1;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 46%,rgba(4,32,44,0) 36%,rgba(2,30,40,.8) 100%)}
+#over{position:fixed;z-index:3;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,20,30,.55)}
+.big{font:800 italic 56px var(--display);color:var(--jersey);line-height:1;margin:10px 0 0}
+.boards{display:flex;gap:5px;align-items:center;height:28px}.boards svg{width:9px;height:22px;fill:var(--jersey);transition:fill .25s,transform .25s}.boards svg.lost{fill:rgba(190,240,236,.18);transform:scale(.85)}
+#snd{top:calc(env(safe-area-inset-top,0px) + 12px);right:max(16px,env(safe-area-inset-right,0px));pointer-events:auto}
+#sndBtn{width:40px;height:36px;padding:0;display:flex;align-items:center;justify-content:center}
+#sndBtn .x{display:none}#sndBtn.off .x{display:block}#sndBtn.off .w{display:none}
+#vig{position:fixed;z-index:1;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 55%,rgba(0,18,28,.38) 100%)}
+#speed{position:fixed;z-index:1;inset:0;pointer-events:none;opacity:0;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,0) 0 4deg,rgba(235,250,250,.13) 4deg 4.5deg);-webkit-mask-image:radial-gradient(ellipse at 50% 50%,transparent 42%,#000 88%);mask-image:radial-gradient(ellipse at 50% 50%,transparent 42%,#000 88%)}
+#flash{position:fixed;z-index:1;inset:0;pointer-events:none;opacity:0;background:#eafcff}
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}body{-webkit-user-select:none;user-select:none}
+#go,#again{width:100%;background:var(--jersey);border-color:var(--jersey);color:#1b1300;font:800 italic 24px var(--display);padding:11px}
+#fail{display:block;margin-top:10px;color:var(--danger);font-size:14px}
+@media (max-height:520px){h1{font-size:34px}.card p{margin:4px 0 8px;font-size:13px}dl{font-size:12px;gap:3px 10px;margin-bottom:10px}.pad{height:50px}#status{top:calc(env(safe-area-inset-top,0px) + 12px);left:auto;right:calc(max(16px,env(safe-area-inset-right,0px)) + 52px);transform:none;font-size:19px}}
+.picks{display:grid;gap:10px;margin:2px 0 0}
+.pick{width:100%;text-align:left;padding:10px 14px;font:600 14px var(--body);color:var(--mist);line-height:1.3}
+.pick b{display:block;font:800 italic 26px var(--display);line-height:1.05;margin-bottom:2px}
+#goChill b{color:var(--reef)} #goScore b{color:var(--jersey)}
+#goChill.last{border-color:var(--reef);box-shadow:0 0 0 1px var(--reef) inset}
+#goScore.last{border-color:var(--jersey);box-shadow:0 0 0 1px var(--jersey) inset}
+#resumeBtn,#swap{width:100%;margin-top:10px;padding:10px}
+@media (max-height:520px){.pick{padding:6px 12px}.pick b{font-size:20px}.picks{gap:6px}}
+</style>
+
+<canvas id="game" aria-label="3D surfing game"></canvas>
+
+<div class="hud" id="stats">
+  <div class="stat" id="stScore"><span>Puntos</span><b id="score">0</b></div>
+  <div class="stat" id="stLives"><span>Buhay</span><b id="lives" class="boards"></b></div>
+  <div class="stat"><span id="bestLbl">Best</span><b id="best">0</b></div>
+</div>
+<div class="hud" id="tools">
+  <button id="camBtn" type="button">Cam: Sunod</button>
+  <button id="assistBtn" type="button">Assist: On</button>
+  <button id="pauseBtn" type="button">Pause</button>
+  <button id="resetBtn" type="button">Ulit</button>
+  <button id="modeBtn" type="button">Mode: Chill</button>
+</div>
+<div class="hud" id="status" role="status"></div>
+<div class="hud" id="snd"><button id="sndBtn" type="button" aria-label="Tunog"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path class="w" d="M15 8.5a5 5 0 010 7M17.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="x" d="M16 9l5 6m0-6l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+<div class="hud" id="side"><div id="combo"></div><div id="goal" hidden></div></div>
+<div class="hud" id="pads">
+  <div class="group">
+    <button class="pad" type="button" data-k="left" aria-label="Liko pakaliwa">◀</button>
+    <button class="pad" type="button" data-k="right" aria-label="Liko pakanan">▶</button>
+  </div>
+  <div class="group col">
+    <button class="pad" type="button" data-k="jump">TALON</button>
+    <button class="pad" type="button" data-k="up">PUMP</button>
+    <button class="pad" type="button" data-k="down" style="font-size:12px">STALL·GRAB</button>
+  </div>
+</div>
+
+<div id="vig"></div><div id="speed"></div><div id="flash"></div><div id="fade"></div><div id="tube"></div>
+
+<div id="start">
+  <div class="card">
+    <h1>Sakay Alon</h1>
+    <p>Pumili ng mode. <b>Chill</b>: walang puntos at walang buhay, malayang gumala at pwedeng magpabilis kahit saan. <b>Score</b>: may puntos, combo at 3 buhay.</p>
+    <dl>
+      <dt>← → / A D</dt><dd>Liko; idiin nang matagal para lumalim</dd>
+      <dt>↑ / W</dt><dd>Pump, pampabilis</dd>
+      <dt>↓ / S</dt><dd>Stall; ↓ + liko = snap; hawak sa ere = Grab</dd>
+      <dt>Tube</dt><dd>Manatili sa ilalim ng lip, malapit sa bula</dd>
+      <dt>Space</dt><dd>Talon; liko sa ere = spin</dd>
+      <dt>C · F · P · R · M</dt><dd>Camera · Assist · Pause · Ulit · Tunog</dd>
+      <dt>Chill</dt><dd>Idiin ang Pump kahit saan para bumilis, kahit sa likod ng alon</dd>
+      <dt>Phone</dt><dd>Mga button, o i-drag ang screen para lumiko</dd>
+    </dl>
+    <div class="picks">
+      <button id="goChill" class="pick" type="button"><b>Chill</b>Walang puntos. Lagaw-lagaw lang, kahit saan, mabilis.</button>
+      <button id="goScore" class="pick" type="button"><b>Score</b>May puntos, combo, 3 buhay at Hamon.</button>
+    </div>
+    <button id="resumeBtn" type="button" hidden>Ituloy ang sakay</button>
+    <span id="fail" hidden></span>
+  </div>
+</div>
+<div id="over" hidden><div class="card"><h1>Game Over</h1><p id="ovMsg"></p><div class="big" id="ovScore">0</div><p id="ovBest"></p><button id="again" type="button">Ulit</button>
+  <button id="swap" type="button">Palit mode</button></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+function fail(msg){ const f=$("fail"); f.hidden=false; f.textContent=msg; $("goChill").disabled=true; $("goScore").disabled=true; }
+if(!window.THREE){ fail("Hindi na-load ang 3D library. I-check ang internet at i-refresh."); return; }
+
+/* ---------- Iisang wave config: ginagamit ng physics (JS) at ng tubig (GLSL) ---------- */
+const G = 9.81;
+const WAVE = { H:3.1, speed:6.0, front:3.8, back:8.5, lean:1.5, peelSpeed:6.1 };
+// dirX, dirZ, haba (m), taas (m), tulis, phase
+const SWELLS = [
+  [ 0.25, 0.97, 41, 0.26, 0.5, 0.0],
+  [-0.55, 0.83, 23, 0.14, 0.6, 1.7],
+  [ 0.80, 0.60, 13, 0.085,0.6, 4.1],
+  [-0.15, 0.99,  7.3,0.045,0.7, 2.3],
+  [ 0.96,-0.28,  4.4,0.026,0.7, 5.2]
+].map(s=>{ const n=Math.hypot(s[0],s[1]), k=2*Math.PI/s[2];
+  return {dx:s[0]/n, dz:s[1]/n, k, A:s[3], Q:s[4], w:Math.sqrt(G*k), ph:s[5]}; });
+
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const bend = x => 1.3*Math.sin(x*0.035) + 0.6*Math.sin(x*0.011+1.3);
+
+const sim = { t:0, waveZ:0, peel:-14 };
+
+// Parameter point (u,v) -> posisyon sa mundo
+function displace(u,v,out){
+  let x=u, y=0, z=v;
+  for(const s of SWELLS){
+    const th = s.k*(s.dx*u+s.dz*v) - s.w*sim.t + s.ph, c=Math.cos(th);
+    x += s.dx*s.Q*s.A*c; z += s.dz*s.Q*s.A*c; y += s.A*Math.sin(th);
+  }
+  const d = v - sim.waveZ - bend(u);
+  const rel = u - sim.peel;
+  const broken = 1 - smooth(-7,2,rel);
+  const pocket = Math.exp(-Math.pow((rel-2)/7,2));
+  const w = d>0 ? WAVE.front : WAVE.back;
+  const shape = Math.exp(-(d*d)/(w*w));
+  const H = WAVE.H*(1-0.42*broken)*(0.92+0.08*Math.sin(u*0.07));
+  y += H*shape;
+  z += (WAVE.lean + 0.45*pocket)*(1-0.8*broken)*shape*shape*shape;
+  if(broken>0.001){
+    const e = Math.exp(-Math.pow((d-2)/2.6,2));
+    y += broken*e*(0.34*Math.sin(u*2.1+sim.t*7.0)*Math.sin(v*1.7-sim.t*5.0)+0.28);
+  }
+  out.x=x; out.y=y; out.z=z; return out;
+}
+
+const _p={x:0,y:0,z:0}, _a={x:0,y:0,z:0}, _b={x:0,y:0,z:0};
+// Taas at normal ng tubig sa world (x,z)
+function surface(x,z,res,iters){
+  let u=x, v=z;
+  for(let i=0;i<(iters||10);i++){ displace(u,v,_p); u+=(x-_p.x)*0.85; v+=(z-_p.z)*0.8; }
+  displace(u,v,_p);
+  res.y=_p.y;
+  const e=0.12;
+  displace(u+e,v,_a); displace(u,v+e,_b);
+  const ax=_a.x-_p.x, ay=_a.y-_p.y, az=_a.z-_p.z, bx=_b.x-_p.x, by=_b.y-_p.y, bz=_b.z-_p.z;
+  let nx=by*az-bz*ay, ny=bz*ax-bx*az, nz=bx*ay-by*ax;
+  const l=Math.hypot(nx,ny,nz)||1; res.nx=nx/l; res.ny=ny/l; res.nz=nz/l;
+  return res;
+}
+
+/* ---------- Renderer ---------- */
+let renderer;
+try{ renderer = new THREE.WebGLRenderer({canvas:$("game"), antialias:true, powerPreference:"high-performance"}); }
+catch(e){ fail("Hindi sinusuportahan ng browser na ito ang WebGL."); return; }
+const mobile = matchMedia("(pointer:coarse)").matches;
+let pr = Math.min(window.devicePixelRatio||1, mobile?1.35:1.6);
+renderer.setPixelRatio(pr);
+renderer.outputEncoding = THREE.sRGBEncoding;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62,1,0.1,2000);
+const SUN = new THREE.Vector3(0.72,0.30,-0.50).normalize();
+
+const GLSL_COMMON = `
+precision highp float;
+uniform vec3 uSun; uniform float uTime;
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return s; }
+const vec3 HORIZON = vec3(.74,.84,.86);
+vec3 skyColor(vec3 d){
+  float h=clamp(d.y,0.,1.);
+  vec3 c=mix(HORIZON, vec3(.36,.64,.84), smoothstep(0.,.22,h));
+  c=mix(c, vec3(.08,.30,.58), smoothstep(.18,.85,h));
+  float s=max(dot(d,uSun),0.);
+  c+=vec3(1.,.78,.48)*pow(s,8.)*.28 + vec3(1.,.93,.78)*pow(s,900.)*3.;
+  if(d.y>0.01){ vec2 q=d.xz/(d.y+.12);
+    float cl=smoothstep(.52,.82,fbm(q*1.15+vec2(uTime*.006,0.)));
+    c=mix(c, vec3(.95,.96,.97)+vec3(.1,.04,0.)*pow(s,4.), cl*smoothstep(.01,.2,d.y)*.8); }
+  return c;
+}`;
+
+/* ---------- Langit ---------- */
+const uniforms = { uTime:{value:0}, uWaveZ:{value:0}, uPeel:{value:0}, uSun:{value:SUN}, uOffset:{value:new THREE.Vector2()} };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(900,32,16), new THREE.ShaderMaterial({
+  uniforms, side:THREE.BackSide, depthWrite:false,
+  vertexShader:`varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader:GLSL_COMMON+`varying vec3 vDir; void main(){ gl_FragColor=vec4(skyColor(normalize(vDir)),1.); }`
+}));
+sky.frustumCulled=false; scene.add(sky);
+
+/* ---------- Dagat ---------- */
+const f = n => { const s=String(n); return /[.e]/.test(s)?s:s+".0"; };
+const GLSL_WAVE = `
+uniform float uWaveZ, uPeel;
+float bendf(float x){ return 1.3*sin(x*.035)+.6*sin(x*.011+1.3); }
+vec3 displace(vec2 q){
+  float u=q.x, v=q.y; vec3 p=vec3(u,0.,v); float th,c;
+  ${SWELLS.map(s=>`th=${f(s.k)}*(${f(s.dx)}*u+(${f(s.dz)})*v)-${f(s.w)}*uTime+${f(s.ph)}; c=cos(th);
+  p+=vec3(${f(s.dx*s.Q*s.A)}*c, ${f(s.A)}*sin(th), ${f(s.dz*s.Q*s.A)}*c);`).join("\n  ")}
+  float d=v-uWaveZ-bendf(u), rel=u-uPeel;
+  float broken=1.-smoothstep(-7.,2.,rel);
+  float pocket=exp(-pow((rel-2.)/7.,2.));
+  float w=d>0.?${f(WAVE.front)}:${f(WAVE.back)};
+  float shape=exp(-(d*d)/(w*w));
+  p.y+=${f(WAVE.H)}*(1.-.42*broken)*(.92+.08*sin(u*.07))*shape;
+  p.z+=(${f(WAVE.lean)}+.45*pocket)*(1.-.8*broken)*shape*shape*shape;
+  float e=exp(-pow((d-2.)/2.6,2.));
+  p.y+=broken*e*(.34*sin(u*2.1+uTime*7.)*sin(v*1.7-uTime*5.)+.28);
+  return p;
+}`;
+
+const N = mobile?190:280;
+const seaGeo = new THREE.PlaneGeometry(2,2,N,N);
+{ const a=seaGeo.attributes.position;
+  const map=s=>s*26+s*s*s*374;
+  for(let i=0;i<a.count;i++) a.setXYZ(i, map(a.getX(i)), 0, map(-a.getY(i))); }
+const sea = new THREE.Mesh(seaGeo, new THREE.ShaderMaterial({
+  uniforms,
+  vertexShader:`uniform float uTime; uniform vec2 uOffset;`+GLSL_WAVE+`
+  varying vec2 vQ; varying vec3 vW;
+  void main(){ vec2 q=position.xz+uOffset; vQ=q; vec3 p=displace(q); vW=p;
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+  fragmentShader:GLSL_COMMON+GLSL_WAVE+`
+  varying vec2 vQ; varying vec3 vW;
+  void main(){
+    float e=.09;
+    vec3 p0=displace(vQ), px=displace(vQ+vec2(e,0.)), pz=displace(vQ+vec2(0.,e));
+    vec3 n=normalize(cross(pz-p0,px-p0));
+    vec3 toCam=cameraPosition-vW; float dist=length(toCam); vec3 V=toCam/dist;
+    // maliliit na ripples
+    float fade=1./(1.+dist*.045);
+    vec2 r1=vW.xz*1.35+vec2(uTime*.55,uTime*.9), r2=vW.xz*3.6-vec2(uTime*1.1,-uTime*.4);
+    float a0=noise(r1), b0=noise(r2);
+    vec2 g=vec2(noise(r1+vec2(.15,0.))-a0, noise(r1+vec2(0.,.15))-a0)*1.25
+          +vec2(noise(r2+vec2(.2,0.))-b0, noise(r2+vec2(0.,.2))-b0)*.7;
+    n=normalize(n+vec3(-g.x,0.,-g.y)*fade);
+    if(dot(n,V)<0.) n=normalize(n+V*(-dot(n,V)+.02));
+
+    float d=vQ.y-uWaveZ-bendf(vQ.x), rel=vQ.x-uPeel;
+    float broken=1.-smoothstep(-7.,2.,rel);
+    vec3 R=reflect(-V,n); R.y=abs(R.y);
+    float fres=.025+.975*pow(1.-max(dot(n,V),0.),5.);
+    vec3 body=mix(vec3(.008,.115,.165), vec3(.015,.23,.28), clamp(n.y*.5+dot(n,uSun)*.5,0.,1.));
+    // liwanag na tumatagos sa manipis na tuktok
+    float thin=smoothstep(.5,3.4,vW.y)*exp(-pow((d-.8)/3.4,2.));
+    body=mix(body, vec3(.03,.55,.47), thin*.85);
+    body+=vec3(.08,.34,.2)*thin*pow(max(dot(-V,uSun)*.5+.5,0.),3.);
+    vec3 col=mix(body, skyColor(R), clamp(fres,0.,1.));
+    float sp=max(dot(R,uSun),0.);
+    col+=vec3(1.,.9,.68)*(pow(sp,420.)*4.5+pow(sp,60.)*.12);
+
+    // bula
+    float lace=fbm(vW.xz*1.7+vec2(0.,-uTime*.8));
+    float lace2=fbm(vW.xz*4.3+vec2(uTime*.5,uTime*.2));
+    float white=broken*exp(-pow((d-1.8)/3.3,2.));
+    float trail=broken*smoothstep(3.,-1.,d)*exp((min(d,0.))/14.)*.62;
+    float lip=exp(-pow((d-.55-ZSHIFT)/.55,2.))*exp(-pow((rel-3.)/9.,2.))*1.15;
+    float feather=exp(-pow((d-.9)/.45,2.))*.34;
+    float streak=smoothstep(.55,.85,fbm(vec2(vQ.x*1.5,d*.32+uTime*.6)))*exp(-pow((d-3.)/2.2,2.))*.22;
+    float swellFoam=smoothstep(.34,.56,vW.y)*(1.-smoothstep(.6,1.1,vW.y))*smoothstep(.66,.8,lace2)*.35;
+    float amt=max(max(white,trail),max(lip,feather));
+    float foam=smoothstep(1.-amt, 1.3-amt*.7, lace*.65+lace2*.5)*step(.001,amt);
+    foam=clamp(max(foam, smoothstep(.75,1.,white))+streak*smoothstep(.45,.75,lace2)+swellFoam,0.,1.);
+    vec3 foamCol=mix(vec3(.56,.72,.76), vec3(.98,.99,.98), clamp(dot(n,uSun)*.55+lace2*.7,0.,1.));
+    col=mix(col,foamCol,foam);
+
+    float fog=1.-exp(-pow(dist/260.,2.));
+    col=mix(col,skyColor(normalize(vec3(-V.x,.002,-V.z))),fog);
+    gl_FragColor=vec4(col,1.);
+  }`.replace(/ZSHIFT/g,"0.0")
+}));
+sea.frustumCulled=false; scene.add(sea);
+
+/* ---------- Surfboard ---------- */
+scene.add(new THREE.HemisphereLight(0xcfeaff, 0x0b4a55, 0.85));
+const sunLight = new THREE.DirectionalLight(0xffe9c4, 1.15); sunLight.position.copy(SUN); scene.add(sunLight, sunLight.target);
+const fill = new THREE.DirectionalLight(0xbfe6ff, 0.42); fill.position.set(-0.4,0.5,0.8); scene.add(fill);
+if(!mobile){ renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; sunLight.castShadow=true;
+  sunLight.shadow.mapSize.set(1024,1024); const c=sunLight.shadow.camera; c.left=c.bottom=-2.2; c.right=c.top=2.2; c.near=2; c.far=22; sunLight.shadow.bias=-0.0015; }
+const board = new THREE.Group(), tilt = new THREE.Group(); board.add(tilt); scene.add(board);
+const L=2.25, HW=0.31;
+const rocker = t => 0.17*Math.pow(Math.max(0,t),3) + 0.06*Math.pow(Math.max(0,-t),3); // t: -1 buntot, 1 nguso
+function halfWidth(t){ if(t>0) return HW*Math.pow(Math.max(0,1-Math.pow(t,2.3)),0.82);
+  return HW*(1-0.55*Math.pow(-t,2.6)); }
+function deckMesh(scaleW, lift, thick, color, rough){
+  const SL=56, SW=16, pos=[], idx=[];
+  const ring=SW*2;
+  for(let i=0;i<=SL;i++){
+    const t=-1+2*i/SL, w=Math.max(halfWidth(t)*scaleW,0.004), th=thick*(1-0.75*Math.pow(Math.abs(t),3));
+    for(let j=0;j<ring;j++){
+      const a=j/ring*Math.PI*2, c=Math.cos(a), s=Math.sin(a);
+      pos.push(w*Math.sign(c)*Math.pow(Math.abs(c),0.6), lift+rocker(t)+th*Math.sign(s)*Math.pow(Math.abs(s),0.8), t*L/2);
+    }
+  }
+  for(let i=0;i<SL;i++) for(let j=0;j<ring;j++){
+    const a=i*ring+j, b=i*ring+(j+1)%ring, c=a+ring, d=b+ring;
+    idx.push(a,b,c, b,d,c);
+  }
+  for(let j=1;j<ring-1;j++){ idx.push(0,j+1,j); const o=SL*ring; idx.push(o,o+j,o+j+1); }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals();
+  return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:new THREE.Color(color).convertSRGBToLinear(),roughness:rough,metalness:0}));
+}
+tilt.add(deckMesh(1,0.09,0.05,0xf6f1e4,0.28));
+tilt.add(deckMesh(0.075,0.1,0.0525,0x0d6c78,0.35));          // stringer
+const nose=deckMesh(1.012,0.09,0.017,0xff6a3d,0.35); tilt.add(nose); // rail stripe
+{ // traction pad sa buntot
+  const m=new THREE.MeshStandardMaterial({color:0x14252b,roughness:0.95});
+  const pad=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.012,0.4),m); pad.position.set(0,0.152,-0.76); pad.rotation.x=0.045; tilt.add(pad);
+  const fin=new THREE.Shape(); fin.moveTo(0,0); fin.quadraticCurveTo(-0.03,-0.15,-0.12,-0.2); fin.quadraticCurveTo(0.1,-0.17,0.19,0); fin.closePath();
+  const fg=new THREE.ExtrudeGeometry(fin,{depth:0.016,bevelEnabled:false});
+  const fm=new THREE.MeshStandardMaterial({color:0x0b3b45,roughness:0.4});
+  [[0,-0.98],[-0.18,-0.76],[0.18,-0.76]].forEach(([x,z])=>{ const m2=new THREE.Mesh(fg,fm); m2.rotation.y=-Math.PI/2; m2.position.set(x+0.008,0.06,z-0.05); tilt.add(m2); });
+}
+board.scale.setScalar(1.15);
+tilt.children.forEach(m=>{ m.receiveShadow=true; });
+
+/* ---------- Spray at bakas ---------- */
+function sprite(){ const c=document.createElement("canvas"); c.width=c.height=64; const x=c.getContext("2d");
+  const g=x.createRadialGradient(32,32,0,32,32,32); g.addColorStop(0,"rgba(255,255,255,1)"); g.addColorStop(.45,"rgba(255,255,255,.55)"); g.addColorStop(1,"rgba(255,255,255,0)");
+  x.fillStyle=g; x.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); }
+const tex=sprite();
+function particles(count,size,opacity){
+  const pos=new Float32Array(count*3).fill(-999), vel=new Float32Array(count*3), life=new Float32Array(count);
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({map:tex,size,transparent:true,opacity,depthWrite:false,color:0xf4fcff}));
+  pts.frustumCulled=false; scene.add(pts); let n=0;
+  return {
+    emit(x,y,z,vx,vy,vz,t){ const i=n++%count; pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z; vel[i*3]=vx;vel[i*3+1]=vy;vel[i*3+2]=vz; life[i]=t; },
+    step(dt){ for(let i=0;i<count;i++){ if(life[i]<=0) continue; life[i]-=dt; if(life[i]<=0){pos[i*3+1]=-999;continue;}
+      vel[i*3+1]-=G*0.8*dt; pos[i*3]+=vel[i*3]*dt; pos[i*3+1]+=vel[i*3+1]*dt; pos[i*3+2]+=vel[i*3+2]*dt; }
+      g.attributes.position.needsUpdate=true; },
+    clear(){ life.fill(0); pos.fill(-999); g.attributes.position.needsUpdate=true; }
+  };
+}
+const spray=particles(500,0.16,0.85), mist=particles(700,0.55,0.5);
+
+const TN=70, trail=[];
+function foamTexture(){ const c=document.createElement("canvas"); c.width=64; c.height=256; const x=c.getContext("2d");
+  let r=7; const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+  for(let i=0;i<620;i++){ const px=32+(rnd()-.5)*(rnd()+.35)*46, py=rnd()*256, rad=0.8+rnd()*rnd()*5;
+    x.fillStyle="rgba(255,255,255,"+(0.25+rnd()*0.7)+")";
+    for(const o of [-256,0,256]){ x.beginPath(); x.arc(px,py+o,rad,0,7); x.fill(); } }
+  const t=new THREE.CanvasTexture(c); t.wrapT=THREE.RepeatWrapping; return t; }
+const tUv=new Float32Array(TN*4);
+const trailGeo=new THREE.BufferGeometry();
+const tPos=new Float32Array(TN*6), tCol=new Float32Array(TN*8);
+{ const idx=[]; for(let i=0;i<TN-1;i++){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); } trailGeo.setIndex(idx); }
+trailGeo.setAttribute("position",new THREE.BufferAttribute(tPos,3));
+trailGeo.setAttribute("color",new THREE.BufferAttribute(tCol,4));
+trailGeo.setAttribute("uv",new THREE.BufferAttribute(tUv,2));
+const wake=new THREE.Mesh(trailGeo,new THREE.MeshBasicMaterial({map:foamTexture(),vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4}));
+wake.frustumCulled=false; scene.add(wake);
+
+/* ---------- Rider state at physics ---------- */
+const P = {x:0,z:0,yaw:1.3,u:0,w:0,lean:0,d:3,carry:1,broken:0,ride:0,best:0,dist:0,lost:0,state:"ok",y:0,
+  air:false,vy:0,airT:0,big:false,spin:0,airFree:false,jumpBuf:0,snap:false,
+  up:false,down:false,fade:0,pop:"",popT:0,popBad:false,bt:0,tt:0,cut:0,side:0,sideT:0,score:0,pend:0,chain:0,mult:1,comboT:0,lives:3,grabT:0,grabbing:false,tubeT:0,tubeV:0,round:0,goal:0,pumpT:0,sess:0};
+try{ P.best=Number(localStorage.getItem("alon-best4"))||0; }catch(e){}
+const input={left:false,right:false,up:false,down:false,axis:0};
+let mode="demo", assist=true;
+let gameMode="chill"; try{ const gm=localStorage.getItem("alon-mode"); if(gm==="score"||gm==="chill") gameMode=gm; }catch(e){}
+const chillOn=()=>gameMode==="chill"&&mode==="play";
+// Chill: libreng bilis kahit saan. Pwedeng i-tweak.
+const CHILL={ pump:7.5, drag1:0.08, drag2:0.009, dragTurn:0.02, maxSpeed:28, foamDrag:0.4, rampT:0.8, turnSpeed:30 };
+const S={};
+const GA=G*0.85;
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const count=x=>Math.floor(x)+(Math.random()<x%1?1:0);
+
+function reset(){
+  sim.peel = P.x-14;
+  P.z = sim.waveZ + bend(P.x) + 4.2;
+  P.yaw=1.3; P.u=Math.sin(P.yaw)*8.5; P.w=Math.cos(P.yaw)*8.5;
+  P.ride=0; P.lost=0; P.state="ok"; P.lean=0;
+  P.air=false; P.big=false; P.vy=0; P.jumpBuf=0; P.jumpOK=false; P.snap=false; P.popT=0; P.bt=0; P.tt=0; P.cut=0; P.side=0; P.grabT=0; P.grabbing=false; P.tubeT=0;
+  tilt.rotation.set(0,0,0);
+  trail.length=0; spray.clear(); camInit=false;
+}
+
+const assistYaw = () => Math.PI/2 + clamp((P.d-3.4)*0.2, -0.55, 0.65);
+function autopilot(){
+  const err = wrap(assistYaw()-P.yaw);
+  return {turn:clamp(err*1.8,-1,1), up: P.x-sim.peel<13, down: P.x-sim.peel>26};
+}
+const holdFor=()=>P.state==="slam"||P.state==="foam"?3.1:2.2;
+function say(text,bad){ P.pop=text; P.popT=1.5; P.popBad=!!bad; if(mode==="play") sayVoice(text); }
+
+/* ---------- Voice over: MP3 sa voice/ kung meron, kung wala ay boses ng phone ang magbabasa ---------- */
+const VOICE_FILES="bagsak bagsak-chill bula-chill alanganin balik bumalik spin gameover".split(" ");
+const VO={clips:{},cur:null,prio:0,last:{},hint:"",hintAt:-1e9,until:0,seq:0};
+VOICE_FILES.forEach(k=>{ const a=new Audio(); a.preload="auto"; a.addEventListener("error",()=>{ a.broken=true; }); a.src="voice/"+k+".mp3"; VO.clips[k]=a; });
+// para sa pagbigkas lang; hindi binabago ang text sa screen
+const forSpeech=t=>String(t||"").toLowerCase().replace(/\+[\d,]+/g,"").replace(/\b\d+(\.\d+)?s\b/g,"").replace(/\bb?w?a?(ha){2,}h?\b/g,"ha ha ha").replace(/\bksi\b/g,"kasi").trim();
+function speak(text){ const s=forSpeech(text); if(!s) return;
+  VO.until=performance.now()+500+s.length*75;
+  if(window.AndroidVoice) window.AndroidVoice.speak(s);
+  else if(window.speechSynthesis){ const u=new SpeechSynthesisUtterance(s); u.lang="fil-PH"; speechSynthesis.speak(u); } }
+function stopVoice(){ VO.seq++; VO.until=0; if(VO.cur){ VO.cur.pause(); VO.cur=null; }
+  if(window.AndroidVoice) window.AndroidVoice.stop(); else if(window.speechSynthesis) speechSynthesis.cancel(); }
+window.stopVoice=stopVoice;
+const voiceBusy=()=>performance.now()<VO.until||(!!VO.cur&&!VO.cur.paused&&!VO.cur.ended&&!VO.cur.broken);
+function voice(k,prio,text){ const a=VO.clips[k], now=performance.now();
+  if(!AU.on||document.hidden) return false;
+  if((voiceBusy()&&prio<VO.prio)||now-(VO.last[k]??-1e9)<1500) return false;
+  stopVoice(); VO.prio=prio; VO.last[k]=now;
+  if(!a||a.broken){ speak(text); return true; }
+  const my=VO.seq; VO.cur=a; try{ a.currentTime=0; }catch(e){}
+  const p=a.play(); if(p) p.catch(e=>{ if(my!==VO.seq) return; VO.cur=null; if(a.broken||e.name==="NotSupportedError"){ a.broken=true; speak(text); } });
+  return true; }
+// paalala habang naglalaro: hindi sumasabat, at may pahinga bago umulit
+function hintVoice(k,text){ if(!k){ VO.hint=""; return; } const now=performance.now();
+  if(k===VO.hint||voiceBusy()||now-VO.hintAt<3000||now-(VO.last[k]??-1e9)<10000) return;
+  if(voice(k,1,text)){ VO.hint=k; VO.hintAt=now; } }
+const SAY_KEYS=[[/^Alanganing/,"alanganin",3],[/^Balik/,"balik",3],[/^\d+ (Grab )?Air/,"spin",2]];
+function sayVoice(text){ const m=SAY_KEYS.find(r=>r[0].test(text)); if(m) voice(m[1],m[2],text); }
+function stateVoice(st){ const c=gameMode==="chill";
+  const k=st==="slam"?(c?"bagsak-chill":"bagsak"):st==="foam"?"bula-chill":"";
+  if(k) voice(k,3,(c&&MSGC[st])||MSG[st]); }
+function saveBest(){ if(mode==="play" && gameMode==="score" && P.score>P.best){ P.best=Math.round(P.score); try{localStorage.setItem("alon-best4",String(P.best));}catch(e){} } }
+function lose(state){ sfxNoise("lowpass",4200,180,1.2,0.7); sfxTone(90,0.5,0.3,"sine",40); saveBest(); P.state=state; P.lost=0; P.popT=0; P.tubeT=0; if(mode==="play"&&gameMode==="score"){ P.lives--; P.pend=0; P.chain=0; P.mult=1; P.comboT=0; } if(mode==="play") stateVoice(state); }
+/* ---------- Tunog (WebAudio, gawa sa code) ---------- */
+const AU={ctx:null,on:true};
+let flash=0;
+function setMaster(){ if(AU.ctx) AU.master.gain.setTargetAtTime(AU.on&&!paused?0.8:0,AU.ctx.currentTime,0.05); }
+function toggleSound(){ AU.on=!AU.on; if(!AU.on) stopVoice(); $("sndBtn").classList.toggle("off",!AU.on); setMaster(); }
+function audioInit(){
+  const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+  if(AU.ctx){ if(AU.ctx.state==="suspended") AU.ctx.resume(); return; }
+  try{ const c=AU.ctx=new AC(), n=c.sampleRate*2, b=c.createBuffer(1,n,c.sampleRate), d=b.getChannelData(0);
+    for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
+    AU.buf=b; AU.master=c.createGain(); AU.master.gain.value=0; AU.master.connect(c.destination);
+    const lp=(type,f,q)=>{ const s=c.createBufferSource(); s.buffer=b; s.loop=true; const fl=c.createBiquadFilter(); fl.type=type; fl.frequency.value=f; fl.Q.value=q;
+      const g=c.createGain(); g.gain.value=0; s.connect(fl); fl.connect(g); g.connect(AU.master); s.start(0,Math.random()); return {fl,g}; };
+    AU.rumble=lp("lowpass",240,0.9); AU.roar=lp("bandpass",800,0.45); AU.carve=lp("highpass",2400,0.7);
+  }catch(e){ AU.ctx=null; }
+}
+function audioUpdate(){
+  if(!AU.ctx) return; const c=AU.ctx.currentTime, k=0.1;
+  const sp=clamp(Math.hypot(P.u,P.w)/14,0,1), swell=1+0.3*Math.sin(sim.t*0.8)+0.15*Math.sin(sim.t*2.1);
+  const grounded=!P.air&&P.state==="ok", under=R.wiping&&R.wet, tube=P.tubeV, hard=Math.abs(P.lean);
+  const rg=(0.2+0.3*P.broken+0.35*tube+(under?0.4:0))*swell*5;
+  const og=(under?0.03:(0.05+0.2*P.broken+0.08*sp)*(1-0.55*tube))*swell*2.2;
+  const cg=grounded?sp*(0.04+0.16*hard)*(P.snap?1.6:1)*0.6:0;
+  AU.rumble.g.gain.setTargetAtTime(rg,c,k); AU.rumble.fl.frequency.setTargetAtTime(under?150:240-110*tube,c,k);
+  AU.roar.g.gain.setTargetAtTime(og,c,k); AU.roar.fl.frequency.setTargetAtTime(700+900*sp-(under?500:0),c,k);
+  AU.carve.g.gain.setTargetAtTime(cg,c,0.06); AU.carve.fl.frequency.setTargetAtTime(1800+1800*hard+800*sp,c,k);
+}
+function sfxNoise(type,f0,f1,dur,vol){
+  if(!AU.ctx||mode!=="play"||!AU.on) return; const c=AU.ctx, t=c.currentTime, s=c.createBufferSource(), fl=c.createBiquadFilter(), g=c.createGain();
+  s.buffer=AU.buf; fl.type=type; fl.frequency.setValueAtTime(f0,t); fl.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.03); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  s.connect(fl); fl.connect(g); g.connect(AU.master); s.start(t,Math.random()); s.stop(t+dur+0.05);
+}
+function sfxTone(f,dur,vol,type,f2,delay){
+  if(!AU.ctx||mode!=="play"||!AU.on) return; const c=AU.ctx, t=c.currentTime+(delay||0), o=c.createOscillator(), g=c.createGain();
+  o.type=type||"sine"; o.frequency.setValueAtTime(f,t); if(f2) o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(AU.master); o.start(t); o.stop(t+dur+0.05);
+}
+/* ---------- Score, combo, hamon ---------- */
+const fmtN=n=>Math.round(n).toLocaleString("en-US");
+const fmtT=t=>{ t=Math.floor(t); return Math.floor(t/60)+":"+String(t%60).padStart(2,"0"); };
+const C={airs:0,grabs:0,tube:0,spins:0,mult:0};
+const GOALS=[
+  {t:()=>"Air x2 ("+C.airs+"/2)",ok:()=>C.airs>=2},
+  {t:()=>"Grab sa ere, malinis na lapag",ok:()=>C.grabs>=1},
+  {t:()=>"Tube nang 2s ("+C.tube.toFixed(1)+"s)",ok:()=>C.tube>=2},
+  {t:()=>"Gumawa ng 360",ok:()=>C.spins>=1},
+  {t:()=>"Combo x4",ok:()=>C.mult>=4},
+  {t:()=>"Umabot ng "+fmtN(4000*(P.round+1))+" puntos",ok:()=>P.score>=4000*(P.round+1)}
+];
+function resetC(){ C.airs=C.grabs=C.tube=C.spins=C.mult=0; }
+function newGame(){ P.sess=0; P.pumpT=0; P.score=0; P.pend=0; P.chain=0; P.mult=1; P.comboT=0; P.lives=3; P.goal=0; P.round=0; resetC(); }
+function restart(){ newGame(); reset(); }
+function trick(name,pts){ if(mode!=="play"||P.state!=="ok") return;
+  if(gameMode==="chill"){ say(name+"!"); sfxTone(560,0.16,0.12,"triangle"); sfxTone(840,0.22,0.09,"sine",null,0.07); return; }
+  P.chain++; P.mult=Math.min(8,P.chain); C.mult=Math.max(C.mult,P.mult);
+  const v=pts*P.mult; P.pend+=v; P.comboT=4; say(name+" +"+fmtN(v));
+  sfxTone(520+P.mult*60,0.16,0.14,"triangle"); sfxTone(780+P.mult*90,0.22,0.1,"sine",null,0.07); }
+function bank(){ const n=P.pend; P.score+=n; P.pend=0; P.chain=0; P.mult=1; P.comboT=0; say("Combo +"+fmtN(n)); saveBest(); }
+function checkGoal(){ const g=GOALS[P.goal%GOALS.length];
+  if(g.ok()){ const b=500*(P.round+1); P.score+=b; P.goal++; if(P.goal%GOALS.length===0) P.round++; resetC(); say("Hamon tapos! +"+fmtN(b)); [523,659,784,1047].forEach((f,i)=>sfxTone(f,0.28,0.13,"triangle",null,i*0.09)); saveBest(); } }
+function gameOver(){ const nb=P.score>P.best&&P.score>0; saveBest();
+  sfxTone(330,0.8,0.2,"triangle",110);
+  mode="demo"; reset(); P.fade=1;
+  $("ovScore").textContent=fmtN(P.score);
+  $("ovMsg").textContent=nb?"Bagong high score!":"Naubos ang buhay mo bubu ka ksi. Subukan ulit.";
+  $("ovBest").textContent="Best: "+fmtN(P.best);
+  $("over").hidden=false; if(!nb) voice("gameover",4,$("ovMsg").textContent); }
+const canLaunch = () => !P.air && P.d<3.0 && P.d>-2.5 && P.w<-1.0 && Math.hypot(P.u,P.w)>5.8 && P.broken<0.35;
+function pressJump(){ if(mode==="play" && !paused && !P.air && P.state==="ok"){ P.jumpBuf=0.18; P.jumpOK=canLaunch(); } }
+
+const _l={x:0,y:0,z:0};
+function takeoff(big,turnIn){
+  sfxNoise("bandpass",500,big?2600:1400,big?0.55:0.3,big?0.3:0.15);
+  surface(P.x,P.z,_l,10);
+  P.y=_l.y; P.air=true; P.big=big; P.airT=0; P.spin=0; P.airFree=turnIn===0; P.jumpBuf=0; P.snap=false; P.grabT=0;
+  if(!big){ P.vy=2.7; return; }
+  P.vy=clamp(3.4+(-P.w)*0.4, 4.2, 7);
+  // hanapin kung gaano katagal sa ere para sa mukha ng alon ang bagsak
+  if(assist || P.u>-2.5) P.u=Math.max(Math.abs(P.u)*0.95,7.8);   // dala ang bilis pababa ng linya
+  let T=1.1;
+  for(let i=0;i<3;i++){
+    const x=P.x+P.u*T; surface(x, sim.waveZ+WAVE.speed*T+bend(x)+2.5, _l, 8);
+    T=(P.vy+Math.sqrt(Math.max(0,P.vy*P.vy+2*GA*(P.y-_l.y))))/GA;
+  }
+  P.w=(2.5-P.d)/T;
+  burst(40,2.5);
+}
+function burst(n,power){
+  for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2, r=Math.random()*power;
+    spray.emit(P.x+Math.cos(a)*0.4, P.y+0.12, P.z+Math.sin(a)*0.4,
+      Math.cos(a)*r+P.u*0.45, 1+Math.random()*power, Math.sin(a)*r+(P.w+WAVE.speed)*0.45, 0.35+Math.random()*0.5); }
+}
+function land(){
+  P.air=false; flash=P.big?1:0.4; sfxNoise("lowpass",3000,300,P.big?0.7:0.35,P.big?0.55:0.25);
+  const err=wrap(P.yaw-Math.atan2(P.u,P.w)), a=Math.abs(err);
+  burst(P.big?120:35, P.big?4.5:2);
+  if(a>1.4){ lose("slam"); return; }
+  if(a>0.95){ P.u*=0.6; P.w*=0.6; P.yaw-=err*0.6; say("Alanganing lapag bubu",true); return; }
+  P.u*=0.94; P.w*=0.94;
+  const n=Math.abs(P.spin)>5?Math.round(Math.abs(P.spin)/(Math.PI*2)):0, gr=P.grabT>0.35;
+  if(P.big){ C.airs++; if(n) C.spins++; if(gr) C.grabs++;
+    trick((n?(n*360)+" ":"")+(gr?"Grab ":"")+"Air", 300+Math.round(P.airT*250)+n*500+(gr?Math.round(P.grabT*180):0)); }
+  else if(gr) trick("Mini Grab",80);
+  P.grabT=0; P.grabbing=false;
+}
+
+function airStep(dt,turnIn){
+  P.airT+=dt; P.vy-=GA*dt; P.y+=P.vy*dt;
+  P.grabbing=mode==="play"&&P.state==="ok"&&input.down&&P.airT>0.12; if(P.grabbing) P.grabT+=dt;
+  if(turnIn===0) P.airFree=true;
+  const spinIn=P.airFree?turnIn:0;
+  if(spinIn){ const a=spinIn*5.4*dt; P.yaw+=a; P.spin+=a; }
+  else if(assist && P.big){ P.yaw+=wrap(Math.atan2(P.u,P.w)-P.yaw)*Math.min(1,dt*5); }
+  P.lean+=(spinIn*0.45-P.lean)*Math.min(1,dt*5);
+  P.carry=1; P.x+=P.u*dt; P.z+=(P.w+WAVE.speed)*dt;
+  surface(P.x,P.z,S,8);
+  P.d = P.z - sim.waveZ - bend(P.x);
+  if(P.vy<0 && P.y<=S.y+0.02){ P.y=S.y; land(); }
+}
+
+function groundStep(dt,turnIn,up,down,rel){
+  const face = Math.exp(-Math.pow((P.d-3)/4,2))*(rel>-3?1:0.3);
+  surface(P.x,P.z,S,10); P.y=S.y;
+  const gx=-S.nx/S.ny, gz=-S.nz/S.ny, g2=1+gx*gx+gz*gz;
+  const ax=-G*gx/g2, az=-G*gz/g2;
+  const speed=Math.hypot(P.u,P.w);
+  const slam=P.state==="slam";
+  const free=chillOn();
+  if(free) P.pumpT=up?Math.min(CHILL.rampT,P.pumpT+dt):Math.max(0,P.pumpT-dt*2);
+  if(slam){ turnIn=0; up=false; down=false; }
+
+  // rail: unti-unting dumidiin habang hawak, mabilis lumipat sa kabila
+  const rate = turnIn===0 ? 6.5 : (turnIn*P.lean<0 ? 9 : 4.2);
+  P.lean += (turnIn-P.lean)*Math.min(1,dt*rate);
+  const hard=Math.abs(P.lean);
+  P.snap = down && hard>0.55 && speed>6.5;
+  const maxRate = Math.min(2.7, (free?CHILL.turnSpeed:19)/Math.max(speed,5))*clamp(speed/3.5,0.4,1);
+  const dyaw = Math.sign(P.lean)*Math.pow(hard,1.25)*maxRate*(P.snap?1.65:1)*dt;
+  P.yaw += dyaw;
+  const turningUp = -Math.sin(P.yaw)*dyaw;   // negatibo = paakyat ang nguso
+
+  if(assist && turnIn===0 && !slam){
+    const err=wrap(assistYaw()-P.yaw);
+    if(Math.abs(err)<1.25) P.yaw+=err*0.9*dt;
+    if(!free && P.d<0.9 && Math.cos(P.yaw)<-0.15) P.yaw+=wrap((Math.sin(P.yaw)>=0?0.8:-0.8)-P.yaw)*3*dt;
+  }
+  // karamihan ng momentum ay sumasama sa liko
+  const follow=dyaw*(P.snap?0.5:0.9), cr=Math.cos(follow), sr=Math.sin(follow);
+  const u0=P.u*cr+P.w*sr, w0=-P.u*sr+P.w*cr;
+  const fx=Math.sin(P.yaw), fz=Math.cos(P.yaw), lx=fz, lz=-fx;
+  let vf=u0*fx+w0*fz, vl=u0*lx+w0*lz;
+
+  let acc=(ax*fx+az*fz)*1.1 + (slam?0:face*1.4);
+  if(up) acc+= free ? CHILL.pump*(0.55+0.45*P.pumpT/CHILL.rampT)+2.2*face : 1.2+2.2*face;
+  if(down && vf>2) acc-=P.snap?3:5.5;
+  acc-= free ? CHILL.drag1*vf+CHILL.drag2*vf*Math.abs(vf)+CHILL.dragTurn*hard*vf : 0.12*vf+0.021*vf*Math.abs(vf)+0.035*hard*vf;
+  acc-=P.broken*vf*1.7*(free?CHILL.foamDrag:1);
+  if(slam) acc-=vf*2;
+
+  // bottom turn: kargado ang rail sa ibaba tapos paakyat
+  if(turningUp<0 && P.d>3.4 && speed>6.5 && hard>0.5){ acc+=2.8*hard; P.bt+=dt; if(P.bt>0.25 && P.bt-dt<=0.25) trick("Bottom turn",100); }
+  else if(hard<0.25) P.bt=0;
+  // top turn o snap sa itaas
+  if(turningUp>0 && P.d<2.2 && speed>6 && hard>0.5){ acc+=1.3; P.tt+=dt; if(P.tt>0.16 && P.tt-dt<=0.16) (P.snap?trick("Snap!",250):trick("Top turn",150)); }
+  else if(hard<0.25) P.tt=0;
+  // cutback: bumalik papunta sa bula tapos bumawi
+  if(Math.sin(P.yaw)<-0.35 && speed>4) P.cut=4;
+  else if(P.cut>0){ P.cut-=dt; if(Math.sin(P.yaw)>0.5 && rel>-4 && speed>4){ P.cut=0; vf+=1.8; trick("Cutback",300); } }
+  // ritmong pump: salit-salit na liko sa mukha ng alon
+  const side=P.lean>0.35?1:(P.lean<-0.35?-1:0);
+  if(side && side!==P.side){ if(P.side && sim.t-P.sideT<1.3 && face>0.45) vf+=0.9*face; P.side=side; P.sideT=sim.t; }
+
+  vf=clamp(vf+acc*dt,-2.5,free?CHILL.maxSpeed:19);
+  vl+=(ax*lx+az*lz)*dt;
+  vl*=Math.exp(-(P.snap?1.7:3.4+3*hard)*dt);
+  P.u=fx*vf+lx*vl; P.w=fz*vf+lz*vl;
+  P.x+=P.u*dt;
+  P.z+=(P.w+P.carry*WAVE.speed)*dt;
+
+  if(P.jumpBuf>0 && !slam){
+    P.jumpBuf-=dt;
+    if(P.jumpOK||canLaunch()){ P.jumpOK=false; takeoff(true,turnIn); }
+    else if(P.jumpBuf<=0) takeoff(false,turnIn);
+  }
+
+  // spray sa buntot
+  if(!P.air){
+    const tx=P.x-fx*1.05, tz=P.z-fz*1.05;
+    const power=clamp((speed-4)/9,0,1)*(0.18+hard*(P.snap?2.4:1));
+    const n=count(260*power*dt), sd=-P.lean*(P.snap?6:3.4);
+    for(let i=0;i<n;i++) spray.emit(tx+(Math.random()-.5)*.3, P.y+0.1, tz+(Math.random()-.5)*.3,
+      -fx*1.5+lx*sd*Math.random()+(Math.random()-.5)*1.4 + P.u*0.35,
+      1+Math.random()*(1.4+hard*(P.snap?5:2.6)),
+      -fz*1.5+lz*sd*Math.random()+(Math.random()-.5)*1.4 + (P.w+P.carry*WAVE.speed)*0.35, 0.35+Math.random()*0.45);
+  }
+}
+
+function step(dt){
+  sim.t+=dt; sim.waveZ+=WAVE.speed*dt;
+  sim.peel+=(WAVE.peelSpeed+0.9*Math.sin(sim.t*0.23))*dt;
+  if(P.x-sim.peel>42) sim.peel=P.x-42;
+  if(P.popT>0) P.popT-=dt;
+  if(mode==="play") P.sess+=dt;
+
+  let turnIn, up, down;
+  if(mode==="demo"){ const a=autopilot(); turnIn=a.turn; up=a.up; down=a.down; }
+  else { const k=(input.left?1:0)-(input.right?1:0); turnIn=(input.left||input.right)?k:input.axis; up=input.up; down=input.down; }
+
+  P.d = P.z - sim.waveZ - bend(P.x);
+  P.carry = smooth(-11,-4,P.d)*(1-smooth(11,18,P.d));
+  const rel=P.x-sim.peel;
+  P.broken = (1-smooth(-6,1,rel))*(P.d>2?1-0.5*smooth(5,14,P.d):Math.exp(-Math.pow((P.d-2)/3.6,2)));
+
+  P.up=up&&P.state==="ok"; P.down=down&&P.state==="ok";
+  if(P.air) airStep(dt,turnIn); else groundStep(dt,turnIn,up,down,rel);
+
+  // katayuan
+  if(P.state==="ok"){
+    if(chillOn()){
+      if(!P.air && (P.d<-70||P.d>70)){ reset(); P.fade=1; say("Balik tayo sa alon"); }
+      else if(!P.air && rel<-9 && P.d>-4) lose("foam");
+      else P.ride+=dt;
+    }
+    else if(!P.air && P.d<-10) lose("back");
+    else if(!P.air && P.d>17) lose("front");
+    else if(!P.air && rel<-9 && P.d>-4) lose("foam");
+    else P.ride+=dt;
+  } else {
+    P.lost+=dt;
+    if(P.lost>holdFor()){ if(mode==="play"&&gameMode==="score"&&P.lives<=0) gameOver(); else { reset(); P.fade=1; } }
+
+  }
+
+  // tube: nasa ilalim ng lip malapit sa bula; combo timer
+  const inTube=mode==="play"&&P.state==="ok"&&!P.air&&rel>1.2&&rel<9.5&&P.d>0.7&&P.d<3.2&&Math.hypot(P.u,P.w)>6.5;
+  if(inTube){ P.tubeT+=dt; C.tube=Math.max(C.tube,P.tubeT);
+    if(P.tubeT>0.5){ if(gameMode==="score"){ P.pend+=230*Math.max(1,P.mult)*dt; P.comboT=Math.max(P.comboT,2.5); } if(P.tubeT-dt<=0.5) say("Tube!"); } }
+  else { if(P.tubeT>1.2&&P.state==="ok") trick("Tube "+P.tubeT.toFixed(1)+"s",Math.round(P.tubeT*160)); P.tubeT=0; }
+  P.tubeV+=((inTube&&P.tubeT>0.5?1:0)-P.tubeV)*Math.min(1,dt*5);
+  if(mode==="play"&&gameMode==="score"&&P.state==="ok"){ if(P.pend>0&&!P.air){ P.comboT-=dt; if(P.comboT<=0) bank(); } checkGoal(); }
+
+  // tilamsik sa bumabagsak na lip
+  const m=count(190*dt);
+  for(let i=0;i<m;i++){
+    const x=sim.peel+2-Math.pow(Math.random(),1.6)*16, dz=1.4+Math.random()*2.4;
+    const z=sim.waveZ+bend(x)+dz;
+    surface(x,z,_m,4);
+    mist.emit(x,_m.y+0.1,z,(Math.random()-.5)*2, 1+Math.random()*3.2, WAVE.speed*0.8+Math.random()*2, 0.4+Math.random()*0.6);
+  }
+  spray.step(dt); mist.step(dt);
+
+  const sp=Math.hypot(P.u,P.w);
+  P.dist+=Math.hypot(P.u,P.w+P.carry*WAVE.speed)*dt;
+  trail.unshift({x:P.x-Math.sin(P.yaw)*1.05,z:P.z-Math.cos(P.yaw)*1.05,age:0,s:(P.air||P.state==="slam")?0:clamp(sp/9,0,1),dist:P.dist});
+  if(trail.length>TN) trail.pop();
+  for(const q of trail) q.age+=dt;
+}
+const _m={}, _t={};
+
+function updateWake(){
+  for(let i=0;i<TN;i++){
+    const q=trail[Math.min(i,trail.length-1)]; if(!q) { tCol.fill(0); break; }
+    const prev=trail[Math.max(0,Math.min(i,trail.length-1)-1)], next=trail[Math.min(trail.length-1,i+1)];
+    let dx=prev.x-next.x, dz=prev.z-next.z; const l=Math.hypot(dx,dz)||1; dx/=l; dz/=l;
+    const wd=0.17+q.age*0.46;
+    const a=i<trail.length ? Math.max(0,1-q.age/0.85)*0.95*q.s*Math.min(1,i/3) : 0;
+    for(let k=0;k<2;k++){
+      const s=k?1:-1, x=q.x+(-dz)*wd*s, z=q.z+dx*wd*s;
+      surface(x,z,_t,5);
+      const o=(i*2+k)*3; tPos[o]=x; tPos[o+1]=_t.y+0.05; tPos[o+2]=z;
+      const c=(i*2+k)*4; tCol[c]=0.92; tCol[c+1]=0.98; tCol[c+2]=1; tCol[c+3]=a; tUv[(i*2+k)*2]=k; tUv[(i*2+k)*2+1]=q.dist*0.45;
+    }
+  }
+  trailGeo.attributes.position.needsUpdate=true; trailGeo.attributes.color.needsUpdate=true; trailGeo.attributes.uv.needsUpdate=true;
+}
+
+/* ---------- Surfer ---------- */
+const rider=new THREE.Group(), body=new THREE.Group(); rider.add(body); tilt.add(rider); rider.scale.setScalar(1/1.15);
+const mats=(c,r)=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:r,metalness:0});
+const SUIT=mats(0x16242e,0.55), VEST=mats(0xffc629,0.65), SKIN=mats(0xb97d56,0.6), HAIR=mats(0x1d130d,0.85), TRIM=mats(0x1fb5a3,0.55);
+function mesh(geo,mat){ const m=new THREE.Mesh(geo,mat); m.castShadow=true; m.frustumCulled=false; body.add(m); return m; }
+// segment na may hubog ng kalamnan: profile = radius mula simula hanggang dulo
+function limb(profile,mat){
+  const pts=[new THREE.Vector2(0.001,-0.02)];
+  profile.forEach((r,i)=>pts.push(new THREE.Vector2(r,i/(profile.length-1))));
+  pts.push(new THREE.Vector2(0.001,1.02));
+  return mesh(new THREE.LatheGeometry(pts,14),mat);
+}
+const ball=(r,mat)=>mesh(new THREE.SphereGeometry(r,16,12),mat);
+const legs=[0,1].map(()=>({thigh:limb([.084,.092,.083,.068,.056],SUIT), shin:limb([.056,.064,.057,.041,.034],SUIT),
+  knee:ball(.057,SUIT), ankle:ball(.036,SKIN), foot:mesh(new THREE.SphereGeometry(1,14,10),SKIN)}));
+const arms=[0,1].map(()=>({upper:limb([.058,.056,.05,.043,.037],VEST), fore:limb([.038,.043,.035,.028,.024],SUIT),
+  shoulder:ball(.062,VEST), elbow:ball(.038,SUIT), hand:mesh(new THREE.SphereGeometry(1,12,10),SKIN)}));
+const pelvis=ball(1,SUIT), torso=limb([.118,.108,.112,.145,.158,.135,.062],VEST), belt=ball(1,TRIM);
+const neck=limb([.05,.045,.045],SKIN), head=new THREE.Group(); body.add(head);
+{ const add=(g,m,x,y,z,sx,sy,sz)=>{ const o=new THREE.Mesh(g,m); o.position.set(x,y,z); o.scale.set(sx,sy,sz); o.castShadow=true; o.frustumCulled=false; head.add(o); };
+  const sph=new THREE.SphereGeometry(1,20,16);
+  add(sph,SKIN,0,0,0,.102,.122,.108);
+  add(sph,HAIR,0,.032,-.022,.113,.112,.115);
+  add(sph,HAIR,0,-.025,-.062,.082,.085,.06);
+  add(sph,SKIN,0,-.012,.104,.017,.026,.02);
+  add(sph,HAIR,-.035,.022,.095,.015,.008,.008); add(sph,HAIR,.035,.022,.095,.015,.008,.008);
+}
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const YUP=V(0,1,0), _d=V(0,0,0), _e=V(0,0,0), _f=V(0,0,0);
+function place(m,a,b){ _d.subVectors(b,a); const l=_d.length()||1e-4; m.position.copy(a); m.quaternion.setFromUnitVectors(YUP,_d.multiplyScalar(1/l)); m.scale.set(1,l,1); }
+function ik(a,c,l1,l2,pole,mid){
+  _e.subVectors(c,a); let d=_e.length()||1e-4; _e.multiplyScalar(1/d); d=clamp(d,Math.abs(l1-l2)+.01,l1+l2-.002);
+  c.copy(a).addScaledVector(_e,d);
+  const x=(l1*l1-l2*l2+d*d)/(2*d), h=Math.sqrt(Math.max(0,l1*l1-x*x));
+  _f.copy(pole).addScaledVector(_e,-pole.dot(_e)).normalize();
+  mid.copy(a).addScaledVector(_e,x).addScaledVector(_f,h);
+}
+
+const ankles=[V(0.015,0.235,0.22), V(0.005,0.235,-0.62)];   // harap, likod
+const R={crouch:.35,lean:0,grab:0,impact:0,wasAir:false,wiping:false,wet:false,cine:0,t:0,
+  vel:V(0,0,0),ang:V(0,0,0),hip:V(-.07,.84,-.19),hands:[V(.25,1.1,.4),V(.2,1.05,-.7)]};
+const hip=V(0,0,0), chest=V(0,0,0), tdir=V(0,0,0), bodyUp=V(0,1,0), sAxis=V(0,0,1), face=V(1,0,0), qW=new THREE.Quaternion(), basis=new THREE.Matrix4();
+const J=[0,1].map(()=>({hj:V(0,0,0),an:V(0,0,0),kn:V(0,0,0),sh:V(0,0,0),ha:V(0,0,0),el:V(0,0,0)}));
+const ease=(k,dt)=>1-Math.exp(-k*dt);
+
+function startWipe(){
+  R.wiping=true; R.wet=false;
+  rider.updateWorldMatrix(true,true);
+  const hw=body.localToWorld(R.hip.clone()), wq=rider.getWorldQuaternion(new THREE.Quaternion());
+  scene.add(rider); rider.position.copy(hw); rider.quaternion.copy(wq); rider.scale.setScalar(1); body.position.copy(R.hip).negate();
+  R.vel.set(P.u*0.75+(Math.random()-.5)*2, 3.4, (P.w+P.carry*WAVE.speed)*0.75+1.2);
+  R.ang.set(3+Math.random()*3, (Math.random()-.5)*5, (Math.random()-.5)*6);
+}
+function endWipe(){
+  R.wiping=false; tilt.add(rider); rider.position.set(0,0,0); rider.quaternion.identity(); rider.scale.setScalar(1/1.15); body.position.set(0,0,0);
+  R.crouch=.35; R.grab=0; R.impact=0;
+}
+function splash(p,n){ for(let i=0;i<n;i++){ const a=Math.random()*6.283, r=Math.random()*2.6;
+  (i%3?spray:mist).emit(p.x+Math.cos(a)*.3,p.y+.1,p.z+Math.sin(a)*.3, Math.cos(a)*r+R.vel.x*.3, 1.5+Math.random()*4, Math.sin(a)*r+R.vel.z*.3, .4+Math.random()*.7); } }
+const _w={}, _qa=new THREE.Quaternion();
+function floatRider(dt){
+  surface(rider.position.x,rider.position.z,_w,6);
+  if(rider.position.y<_w.y+0.12 && R.vel.y<0 && !R.wet){ R.wet=true; splash(rider.position,110); R.vel.y*=.3; }
+  if(R.wet){
+    R.vel.y+=(_w.y+0.16-rider.position.y)*30*dt; R.vel.y*=Math.exp(-3.5*dt);
+    R.vel.x*=Math.exp(-2.2*dt); R.vel.z+=(WAVE.speed*0.65-R.vel.z)*ease(1.6,dt); R.ang.multiplyScalar(Math.exp(-2.6*dt));
+  } else R.vel.y-=G*dt;
+  rider.position.addScaledVector(R.vel,dt);
+  // hindi lalampas sa haba ng leash
+  tilt.localToWorld(la.set(0,.15,-1.07)); _d.subVectors(rider.position,la); const far=_d.length();
+  if(far>3.4) rider.position.addScaledVector(_d,-(far-3.4)/far*ease(8,dt));
+  const a=R.ang.length(); if(a>1e-3){ _qa.setFromAxisAngle(_d.copy(R.ang).multiplyScalar(1/a),a*dt); rider.quaternion.premultiply(_qa); }
+}
+
+function poseRider(dt){
+  R.t+=dt;
+  const fallen=P.state==="slam"||P.state==="foam";
+  if(fallen && !R.wiping) startWipe(); else if(!fallen && R.wiping) endWipe();
+  if(R.wasAir && !P.air) R.impact=P.big?1:.5;
+  R.wasAir=P.air; R.impact*=Math.exp(-4.5*dt);
+  const hard=Math.abs(R.lean);
+  R.lean+=((fallen?0:P.lean)-R.lean)*ease(9,dt);
+
+  // gaano kayuko
+  let c=.3+.12*clamp((Math.hypot(P.u,P.w)-8)/6,0,1);
+  if(P.up) c=.45+.3*Math.sin(sim.t*7.5);
+  if(P.down) c=.68;
+  if(hard>.35) c=P.d>2.8 ? .32+(R.lean>0?.5:.16)*hard : .42-.3*hard;
+  if(P.snap) c=.6;
+  if(canLaunch()) c=.78;
+  if(P.air) c=P.airT<.16 ? .02 : (P.big?.92:.65);
+  if(P.state!=="ok") c=.1;
+  c=clamp(c+R.impact*.75,0,1.05);
+  R.crouch+=(c-R.crouch)*ease(P.air?14:9,dt);
+  R.grab+=(((mode==="play"?P.grabbing:(P.air&&P.big&&P.airT>.2&&P.vy>-3.8))?1:0)-R.grab)*ease(11,dt);
+  const k=R.crouch, ln=R.lean, g=R.grab;
+  const breathe=Math.sin(sim.t*2.3)*.008, wob=Math.sin(sim.t*9.1)*.006+P.broken*Math.sin(sim.t*31)*.04;
+
+  // ang katawan ay humahabol sa tunay na patayo, hindi lang sa deck
+  if(!R.wiping){ rider.updateWorldMatrix(true,false); rider.getWorldQuaternion(qW).invert(); bodyUp.set(0,1,0).applyQuaternion(qW).lerp(YUP,.5+.28*Math.max(0,-R.lean)).normalize(); }
+  else bodyUp.set(0,1,0);
+
+  // balakang at paa
+  hip.set(-.08-.06*k+(ln>0?.13:-.02)*ln+wob, .862-.31*k+breathe+.06*Math.max(0,-ln), -.19+(P.down?-.07:0)+(P.up?.05:0));
+  const kick=R.wiping?1:0;
+  for(let i=0;i<2;i++){
+    const j=J[i], s=i?-1:1;
+    j.an.copy(ankles[i]);
+    if(kick){ j.an.set(.16*Math.sin(R.t*7+i*3), .12+.12*Math.sin(R.t*6+i*2), -.19+s*(.3+.12*Math.sin(R.t*5+i))); }
+    for(let n=0;n<2;n++){ j.hj.set(hip.x,hip.y,hip.z+s*.095); _d.subVectors(j.hj,j.an); const over=_d.length()-.845; if(over>0) hip.addScaledVector(_d.normalize(),-over); }
+  }
+  R.hip.copy(hip);
+  for(let i=0;i<2;i++){
+    const j=J[i], s=i?-1:1, m=legs[i];
+    j.hj.set(hip.x,hip.y,hip.z+s*.095);
+    ik(j.hj,j.an,.43,.42,_t3.set(1,.15,s*.28-(i?.1:0)),j.kn);
+    place(m.thigh,j.hj,j.kn); place(m.shin,j.kn,j.an); m.knee.position.copy(j.kn); m.ankle.position.copy(j.an);
+    m.foot.position.set(j.an.x+.045,j.an.y-.04,j.an.z); m.foot.scale.set(.13,.036,.058); m.foot.rotation.set(0,i?.12:-.38,0);
+  }
+
+  // katawan
+  const bend=.2+.5*k+.22*Math.max(0,ln)+.2*Math.max(0,-ln)+.15*g;
+  tdir.copy(bodyUp).addScaledVector(face,bend).addScaledVector(_t3.set(0,0,1),.1+.1*k-.12*g).normalize();
+  chest.copy(hip).addScaledVector(tdir,.47);
+  const twist=.55-.35*ln+.25*g;                    // balikat at ulo, nakatingin sa pupuntahan
+  sAxis.set(-Math.sin(twist),0,Math.cos(twist)).addScaledVector(tdir,-tdir.dot(_t3.set(-Math.sin(twist),0,Math.cos(twist)))).normalize();
+  _e.crossVectors(tdir,sAxis).normalize();         // harap ng dibdib
+  basis.makeBasis(sAxis,tdir,_f.copy(_e));
+  const front=V1.copy(_e);
+  basis.makeBasis(_t3.copy(sAxis).negate(),tdir,front);
+  torso.position.copy(hip); torso.quaternion.setFromRotationMatrix(basis); torso.scale.set(1.13,.54,.74);
+  pelvis.position.copy(hip); pelvis.quaternion.copy(torso.quaternion); pelvis.scale.set(.145,.105,.105);
+  belt.position.copy(hip).addScaledVector(tdir,.075); belt.quaternion.copy(torso.quaternion); belt.scale.set(.128,.022,.09);
+
+  // ulo
+  const nb=V2.copy(hip).addScaledVector(tdir,.52), nt=V3.copy(nb).addScaledVector(_t3.copy(tdir).add(bodyUp).normalize(),.1);
+  place(neck,nb,nt);
+  head.position.copy(nt).addScaledVector(bodyUp,.085);
+  const lookDir=V4.set(.45-.2*g+.35*ln,0,1-.4*Math.max(0,ln)).normalize();
+  _d.copy(bodyUp); _e.crossVectors(_d,lookDir).normalize(); _f.crossVectors(_e,_d).normalize();
+  basis.makeBasis(_e,_d,_f); head.quaternion.setFromRotationMatrix(basis);
+
+  // braso: 0 = harap, 1 = likod
+  for(let i=0;i<2;i++){
+    const j=J[i], s=i?-1:1, a=arms[i], want=V5;
+    j.sh.copy(chest).addScaledVector(sAxis,s*.185);
+    const sway=Math.sin(sim.t*3.1+i*2.4)*.035;
+    if(i===0) want.set(.17+(ln>0?.22:-.2)*ln, -.16+.1*hard+sway+(P.up?.1*Math.sin(sim.t*7.5):0), .4-.12*Math.abs(ln));
+    else want.set(.2+(ln>0?.2:-.12)*ln, -.2+sway-(ln>0?.36*ln:-.3*-ln), -.36-.04*ln);
+    want.add(chest);
+    if(P.state!=="ok"&&!R.wiping) want.set(chest.x+.04,chest.y-.45,chest.z+s*.27);
+    if(g>0.01){ if(i===1) want.lerp(_t3.set(.31,.2,-.22),g); else want.lerp(_t3.set(chest.x-.12,chest.y+.28,chest.z+.46),g); }
+    if(R.wiping) want.set(chest.x+.3*Math.sin(R.t*8+i*3), chest.y+.18+.3*Math.sin(R.t*6.3+i), chest.z+s*(.4+.1*Math.sin(R.t*9)));
+    R.hands[i].lerp(want,ease(R.wiping?16:11,dt));
+    j.ha.copy(R.hands[i]);
+    ik(j.sh,j.ha,.3,.29,_t3.set(-.5,-.6,s*.45),j.el);
+    place(a.upper,j.sh,j.el); place(a.fore,j.el,j.ha); a.shoulder.position.copy(j.sh); a.elbow.position.copy(j.el);
+    _d.subVectors(j.ha,j.el).normalize(); a.hand.position.copy(j.ha).addScaledVector(_d,.045); a.hand.quaternion.setFromUnitVectors(YUP,_d); a.hand.scale.set(.035,.062,.022);
+  }
+  if(R.wiping) floatRider(dt);
+  updateLeash();
+}
+const V1=V(0,0,0),V2=V(0,0,0),V3=V(0,0,0),V4=V(0,0,0),V5=V(0,0,0),_t3=V(0,0,0);
+
+const LN=14, leashGeo=new THREE.BufferGeometry();
+leashGeo.setAttribute("position",new THREE.BufferAttribute(new Float32Array(LN*3),3));
+const leash=new THREE.Line(leashGeo,new THREE.LineBasicMaterial({color:0x0a1316})); leash.frustumCulled=false; scene.add(leash);
+const la=V(0,0,0), lb=V(0,0,0);
+function updateLeash(){
+  tilt.updateWorldMatrix(true,false); rider.updateWorldMatrix(true,true);
+  tilt.localToWorld(la.set(0,.15,-1.07)); body.localToWorld(lb.copy(J[1].an));
+  const p=leashGeo.attributes.position, sag=R.wiping?.35:.09;
+  for(let i=0;i<LN;i++){ const t=i/(LN-1); p.setXYZ(i, la.x+(lb.x-la.x)*t, la.y+(lb.y-la.y)*t-Math.sin(t*Math.PI)*sag+(R.wiping?0:Math.sin(t*Math.PI)*-.0), la.z+(lb.z-la.z)*t); }
+  p.needsUpdate=true;
+}
+
+/* ---------- Board pose at camera ---------- */
+const up=new THREE.Vector3(), fwd=new THREE.Vector3(), right=new THREE.Vector3(), mat=new THREE.Matrix4(), q=new THREE.Quaternion();
+function poseBoard(dt){
+  const fx=Math.sin(P.yaw), fz=Math.cos(P.yaw), k=camInit?Math.min(1,dt*14):1;
+  if(P.air){
+    up.set(0,1,0); fwd.set(fx, clamp(P.vy*0.075,-0.5,0.5), fz).normalize();
+  } else {
+    surface(P.x,P.z,S,10);
+    var a={}, b={}; surface(P.x+fx*0.75,P.z+fz*0.75,a,8); surface(P.x-fx*0.75,P.z-fz*0.75,b,8);
+    up.set(S.nx,S.ny,S.nz); fwd.set(fx*1.5, a.y-b.y, fz*1.5).normalize();
+  }
+  right.crossVectors(up,fwd).normalize();
+  up.crossVectors(fwd,right).normalize();
+  mat.makeBasis(right,up,fwd); q.setFromRotationMatrix(mat);
+  board.quaternion.slerp(q,k);
+  const y = P.air ? P.y+0.02 : Math.max(S.y,(a.y+b.y)/2)+0.01+Math.sin(sim.t*13)*0.012+P.broken*Math.sin(sim.t*37)*0.08;
+  board.position.set(P.x,y,P.z);
+  if(P.state==="slam"||P.state==="foam"){ tilt.rotation.z+=dt*8*Math.max(0,1-P.lost/1.4); tilt.rotation.x+=dt*3*Math.max(0,1-P.lost/1.2); board.position.y-=Math.min(0.25,P.lost*0.3); }
+  else tilt.rotation.z += (-P.lean*0.68 - tilt.rotation.z)*Math.min(1,dt*10);
+}
+
+const CAMS=["Sunod","Tabi","Malapit"];
+let cam=0, camInit=false, camYaw=1.4;
+const camPos=new THREE.Vector3(), look=new THREE.Vector3(), wantP=new THREE.Vector3(), wantL=new THREE.Vector3();
+function moveCamera(dt){
+  const heading = P.air ? Math.atan2(P.u,P.w) : P.yaw;
+  if(!camInit){ camYaw=P.yaw; R.cine=0; } else if(P.state!=="slam") camYaw+=wrap(heading-camYaw)*ease(P.air?1.2:2.5,dt);
+  const fx=Math.sin(camYaw), fz=Math.cos(camYaw);
+  const y = P.air ? board.position.y*0.75+0.5 : board.position.y;
+  if(cam===0){ wantP.set(P.x-fx*5.9+1.0*Math.abs(fz), y+2.7, P.z-fz*5.9+3.5); wantL.set(P.x+fx*2.2, y+0.85, P.z+fz*2.2-0.7); }
+  else if(cam===1){ wantP.set(P.x+7.6, Math.max(3.3,y+1.4), P.z+7.8); wantL.set(P.x-1.4, y+0.7, P.z-0.9); }
+  else { wantP.set(P.x-fx*3.1, y+1.9, P.z-fz*3.1+2.0); wantL.set(P.x+fx*0.9, y+0.9, P.z+fz*0.9-0.2); }
+  // cinematic: lumilipat sa gilid kapag malaking talon o bumagsak
+  R.cine+=(((P.air&&P.big)||R.wiping?1:0)-R.cine)*ease(2.6,dt);
+  if(cam!==1 && R.cine>0.001){
+    const tx=R.wiping?rider.position.x:P.x, ty=R.wiping?rider.position.y:board.position.y+0.55, tz=R.wiping?rider.position.z:P.z;
+    wantP.lerp(V1.set(tx+2.6, Math.max(2.4,ty+(R.wiping?2.3:0.8)), tz+5.8),R.cine*0.85); wantL.lerp(V2.set(tx,ty+0.15,tz),R.cine);
+  }
+  if(camera.aspect<0.8){ wantP.sub(wantL).multiplyScalar(1.3).add(wantL); }
+  if(!camInit){ camPos.copy(wantP); look.copy(wantL); camInit=true; }
+  else {
+    // sumunod kasabay ng alon para hindi maiwan ang camera
+    const vx=R.wiping?R.vel.x:P.u, vz=R.wiping?R.vel.z:P.w+P.carry*WAVE.speed;
+    const vy=P.air?P.vy*0.8:0;
+    camPos.x+=vx*dt; camPos.z+=vz*dt; camPos.y+=vy*dt; look.x+=vx*dt; look.z+=vz*dt; look.y+=vy*dt;
+    camPos.lerp(wantP,ease(3.2,dt)); look.lerp(wantL,ease(6,dt));
+  }
+  surface(camPos.x,camPos.z,_t,6);
+  camera.position.copy(camPos); camera.position.y=Math.max(camPos.y,_t.y+1.1);
+  const shake=P.broken*0.07;
+  camera.position.y+=Math.sin(sim.t*29)*shake; camera.position.x+=Math.sin(sim.t*23)*shake;
+  camera.lookAt(look);
+  camera.rotateZ(R.lean*0.032*(1-R.cine));
+  const fov=(camera.aspect<1?72:58)+clamp((Math.hypot(P.u,P.w)-8)*0.9,0,9)-R.cine*6;
+  camera.fov+=(fov-camera.fov)*ease(3,dt); camera.updateProjectionMatrix();
+}
+
+/* ---------- Input ---------- */
+const keys={ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",ArrowUp:"up",KeyW:"up",ArrowDown:"down",KeyS:"down"};
+let paused=false;
+function setGameMode(m){ gameMode=m; try{localStorage.setItem("alon-mode",m);}catch(e){} $("modeBtn").textContent="Mode: "+(m==="chill"?"Chill":"Score");
+  $("goChill").classList.toggle("last",m==="chill"); $("goScore").classList.toggle("last",m==="score"); }
+function openPicker(){ if(mode==="play"&&!paused) togglePause(); $("resumeBtn").hidden=mode!=="play"; $("start").hidden=false; }
+function closePicker(){ $("start").hidden=true; if(paused) togglePause(); }
+function play(m){ if(m==="chill"||m==="score") setGameMode(m); mode="play"; paused=false; $("pauseBtn").textContent="Pause"; $("start").hidden=true; $("over").hidden=true; audioInit(); setMaster(); restart(); }
+function togglePause(){ if(mode!=="play") return; paused=!paused; $("pauseBtn").textContent=paused?"Ituloy":"Pause"; setMaster(); stopVoice(); }
+function nextCam(){ cam=(cam+1)%CAMS.length; $("camBtn").textContent="Cam: "+CAMS[cam]; }
+function toggleAssist(){ assist=!assist; $("assistBtn").textContent="Assist: "+(assist?"On":"Off"); }
+// i-drag ang screen pakaliwa o pakanan para sa pinong liko
+let dragId=null, dragX=0;
+$("game").addEventListener("pointerdown",e=>{ if(dragId===null){ dragId=e.pointerId; dragX=e.clientX; try{$("game").setPointerCapture(e.pointerId);}catch(_){} } });
+$("game").addEventListener("pointermove",e=>{ if(e.pointerId===dragId) input.axis=clamp((dragX-e.clientX)/80,-1,1); });
+["pointerup","pointercancel","lostpointercapture"].forEach(t=>$("game").addEventListener(t,e=>{ if(e.pointerId===dragId){ dragId=null; input.axis=0; } }));
+addEventListener("keydown",e=>{
+  if(keys[e.code]){ input[keys[e.code]]=true; e.preventDefault(); }
+  if(e.code==="Space"&&mode==="play"){ e.preventDefault(); if(!e.repeat) pressJump(); }
+  if(e.repeat) return;
+  if(e.code==="KeyF") toggleAssist();
+  if(e.code==="KeyC") nextCam();
+  if(e.code==="KeyP") togglePause();
+  if(e.code==="KeyM") toggleSound();
+  if(e.code==="KeyR"&&mode==="play") restart();
+  if(e.code==="Enter"&&mode==="demo"&&!$("goChill").disabled){ e.preventDefault(); play(); }
+});
+addEventListener("keyup",e=>{ if(keys[e.code]) input[keys[e.code]]=false; });
+addEventListener("blur",()=>{ input.left=input.right=input.up=input.down=false; input.axis=0; });
+document.querySelectorAll(".pad").forEach(b=>{
+  const k=b.dataset.k, set=v=>{ if(k==="jump"){ if(v) pressJump(); } else input[k]=v; b.classList.toggle("on",v); };
+  b.addEventListener("pointerdown",e=>{ e.preventDefault(); try{b.setPointerCapture(e.pointerId);}catch(_){} set(true); });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(t=>b.addEventListener(t,()=>set(false)));
+  b.addEventListener("contextmenu",e=>e.preventDefault());
+});
+$("again").addEventListener("click",e=>{ e.target.blur(); play(); });
+$("goChill").addEventListener("click",e=>{ e.currentTarget.blur(); play("chill"); });
+$("goScore").addEventListener("click",e=>{ e.currentTarget.blur(); play("score"); });
+$("resumeBtn").addEventListener("click",e=>{ closePicker(); e.currentTarget.blur(); });
+$("swap").addEventListener("click",e=>{ $("over").hidden=true; $("resumeBtn").hidden=true; $("start").hidden=false; e.currentTarget.blur(); });
+$("modeBtn").addEventListener("click",e=>{ openPicker(); e.currentTarget.blur(); });
+$("sndBtn").addEventListener("click",e=>{ toggleSound(); e.currentTarget.blur(); });
+$("camBtn").addEventListener("click",e=>{ nextCam(); e.currentTarget.blur(); });
+$("pauseBtn").addEventListener("click",e=>{ togglePause(); e.currentTarget.blur(); });
+$("assistBtn").addEventListener("click",e=>{ toggleAssist(); e.currentTarget.blur(); });
+$("resetBtn").addEventListener("click",e=>{ if(mode==="play") restart(); e.currentTarget.blur(); });
+
+function resize(){ const c=$("game"), w=c.clientWidth||innerWidth, h=c.clientHeight||innerHeight;
+  renderer.setPixelRatio(pr); renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+addEventListener("resize",resize);
+
+/* ---------- Loop ---------- */
+const MSG={back:"Naiwan ka ng alon",front:"Lumayo ka sa alon",foam:"Nilamon ka ng bula HAHAHA",slam:"Bagsak! Hindi nakatutok ang board tanga"};
+const MSGC={slam:" Bomm Bagsak! si tanga HAHAH",foam:"Nilamon ka ng bula BWHAHAH"};
+function hud(){
+  const v=Math.hypot(P.u,P.w+P.carry*WAVE.speed);
+  const setT=(id,x)=>{ const e=$(id); if(e.textContent!==x) e.textContent=x; };
+  const chill=gameMode==="chill";
+  if($("stScore").hidden!==chill){ $("stScore").hidden=chill; $("stLives").hidden=chill; }
+  setT("score",fmtN(P.score)); setT("bestLbl",chill?"Oras":"Best"); setT("best",chill?fmtT(P.sess):fmtN(Math.max(P.best,P.score)));
+  const lv=mode==="play"?Math.max(0,P.lives):3, LV=$("lives");
+  if(LV.dataset.v!==String(lv)){ LV.dataset.v=String(lv); LV.setAttribute("aria-label",lv+" buhay");
+    LV.innerHTML=[0,1,2].map(i=>'<svg class="'+(i<lv?"":"lost")+'" viewBox="0 0 12 28" aria-hidden="true"><path d="M6 1C9.6 7 10.6 18 6 27C1.4 18 2.4 7 6 1Z"/></svg>').join(""); }
+  setT("combo",mode==="play"&&!chill&&P.pend>1?"x"+P.mult+" · +"+fmtN(P.pend):"");
+  $("goal").hidden=mode!=="play"||chill; if(mode==="play"&&!chill) setT("goal","Hamon "+(P.goal+1)+": "+GOALS[P.goal%GOALS.length].t());
+  let t="", bad=false, good=false, vk="";
+  if(mode==="play"){
+    if(paused) t="Naka-pause";
+    else if(P.state!=="ok"){ t=(chill?MSGC:MSG)[P.state]; bad=!chill; }
+    else if(P.popT>0){ t=P.pop; bad=P.popBad; }
+    else if(P.air) t="";
+    else if(chill){ if(canLaunch()){ t="Talon na!"; good=true; } else if(P.x-sim.peel<3){ t="Malapit ang bula"; } else if(P.d>9.5){ t="Bumalik sa mukha ng alon baliw"; vk="bumalik"; } else if(P.d>0.3&&P.x-sim.peel<10){ t="Ayos ang alon bubu!"; } }
+    else if(P.x-sim.peel<3){ t="Habol ang bula, bilisan mo bubu!"; bad=true; }
+    else if(canLaunch()){ t="Talon na!"; good=true; }
+    else if(P.d<0.3){ t="Nasa tuktok, bumaba ka"; bad=true; }
+    else if(P.d>9.5){ t="Bumalik sa mukha ng alon baliw"; bad=true; vk="bumalik"; }
+    else if(P.x-sim.peel<10){ t="Nasa pocket!"; }
+  }
+  const s=$("status"); if(s.textContent!==t) s.textContent=t; s.classList.toggle("bad",bad); s.classList.toggle("good",good);
+  if(!paused) hintVoice(vk,t);
+}
+function frameUpdate(dt){
+  uniforms.uTime.value=sim.t; uniforms.uWaveZ.value=sim.waveZ; uniforms.uPeel.value=sim.peel;
+  poseBoard(dt); poseRider(dt); moveCamera(dt);
+  P.fade=Math.max(0,P.fade-dt*2.4);
+  $("fade").style.opacity=Math.max(P.fade, P.state!=="ok"?clamp((P.lost-holdFor()+0.4)/0.4,0,1):0).toFixed(2);
+  $("tube").style.opacity=(P.tubeV*0.9).toFixed(2);
+  const spd2=Math.hypot(P.u,P.w+P.carry*WAVE.speed); $("speed").style.opacity=(mode==="play"?clamp((spd2-12)/9,0,1)*0.8:0).toFixed(2);
+  flash=Math.max(0,flash-dt*3); $("flash").style.opacity=(flash*0.28).toFixed(2);
+  audioUpdate();
+  sunLight.position.copy(SUN).multiplyScalar(12).add(board.position); sunLight.target.position.copy(board.position);
+  const cell=0.2;
+  uniforms.uOffset.value.set(Math.round(P.x/cell)*cell, Math.round(P.z/cell)*cell);
+  sky.position.copy(camera.position);
+  updateWake(); hud();
+  renderer.render(scene,camera);
+}
+let last=performance.now(), slow=1, fpsT=0, fpsN=0;
+function loop(now){
+  requestAnimationFrame(loop);
+  const raw=(now-last)/1000; last=now;
+  const dt=Math.min(raw,0.05);
+  if(!paused){
+    // slow motion sa tuktok ng malaking talon; pantay ang hati ng hakbang para walang kutitap
+    slow+=((mode==="play"&&P.air&&P.big&&P.airT>0.22&&P.vy>-3.2?0.55:1)-slow)*ease(9,dt);
+    const sdt=dt*slow, n=Math.max(1,Math.ceil(sdt*90));
+    for(let i=0;i<n;i++) step(sdt/n);
+    frameUpdate(sdt);
+  }
+  else hud();
+  // babaan ang resolution kapag mabagal ang device
+  if(raw<0.5){ fpsT+=raw; fpsN++; }
+  if(fpsT>2.5){ if(fpsN/fpsT<45&&pr>0.75){ pr=Math.max(0.75,pr-0.2); resize(); if(paused) renderer.render(scene,camera); } fpsT=0; fpsN=0; }
+}
+addEventListener("resize",()=>{ if(paused) renderer.render(scene,camera); });
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&mode==="play"&&!paused) togglePause(); if(document.hidden) stopVoice(); if(AU.ctx){ if(document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); } });
+addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("gesturestart",e=>e.preventDefault());
+setGameMode(gameMode); resize(); reset(); step(1/90); frameUpdate(0.016);
+requestAnimationFrame(loop);
+window.__alon={R,rider,tick:dt=>{const n=Math.max(1,Math.ceil(dt*90));for(let i=0;i<n;i++)step(dt/n);frameUpdate(dt);},camera,renderer,P,sim,input,step,surface,frameUpdate,play,reset,pressJump,canLaunch,toggleAssist,setCam:i=>{cam=i;camInit=false;},stop:()=>{paused=true;},get mode(){return mode;},set mode(v){mode=v;},get gameMode(){return gameMode;},setGameMode,CHILL};
+})();
+</script>
+</body></html>

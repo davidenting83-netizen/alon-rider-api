@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - index.html
+      - voice/**
       - .github/workflows/build-apk.yml
 
 permissions:
@@ -85,6 +86,9 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
+              <queries>
+                  <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+              </queries>
               <application
                   android:label="Sakay Alon"
                   android:icon="@mipmap/ic_launcher"
@@ -108,13 +112,30 @@ jobs:
 
           import android.app.Activity;
           import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
           import android.view.View;
           import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
+          import java.util.Locale;
 
           public class MainActivity extends Activity {
               private WebView web;
+              private TextToSpeech tts;
+              private volatile boolean voiceReady;
+
+              public class VoiceBridge {
+                  @JavascriptInterface
+                  public void speak(String text) {
+                      if (voiceReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "msg");
+                  }
+
+                  @JavascriptInterface
+                  public void stop() {
+                      if (voiceReady) tts.stop();
+                  }
+              }
 
               @Override
               protected void onCreate(Bundle state) {
@@ -129,6 +150,13 @@ jobs:
                   s.setMediaPlaybackRequiresUserGesture(false);
                   s.setTextZoom(100);
                   setContentView(web);
+                  tts = new TextToSpeech(this, status -> {
+                      if (status != TextToSpeech.SUCCESS) return;
+                      int r = tts.setLanguage(new Locale("fil", "PH"));
+                      if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.US);
+                      voiceReady = true;
+                  });
+                  web.addJavascriptInterface(new VoiceBridge(), "AndroidVoice");
                   web.loadUrl("file:///android_asset/index.html");
               }
 
@@ -150,7 +178,9 @@ jobs:
               protected void onPause() {
                   web.evaluateJavascript(
                       "(function(){var s=document.getElementById('start'),p=document.getElementById('pauseBtn');"
-                      + "if(s&&p&&s.hidden&&p.textContent==='Pause')p.click();})()", null);
+                      + "if(s&&p&&s.hidden&&p.textContent==='Pause')p.click();"
+                      + "if(window.stopVoice)window.stopVoice();})()", null);
+                  if (voiceReady) tts.stop();
                   web.onPause();
                   super.onPause();
               }
@@ -174,6 +204,8 @@ jobs:
 
               @Override
               protected void onDestroy() {
+                  voiceReady = false;
+                  if (tts != null) tts.shutdown();
                   web.destroy();
                   super.onDestroy();
               }
@@ -230,6 +262,11 @@ jobs:
           set -e
           A=android/app/src/main/assets
           cp index.html $A/index.html
+          mkdir -p $A/voice
+          for k in iwan lumayo bula bula-chill bagsak bagsak-chill alanganin balik pause talon bula-malapit alon-ayos habol tuktok bumalik pocket air grab-air spin mini-grab bottom-turn top-turn snap cutback tube combo hamon highscore gameover; do
+            if [ -f "voice/$k.mp3" ]; then cp "voice/$k.mp3" $A/voice/; else echo "Wala pa: voice/$k.mp3"; fi
+          done
+          echo "Bilang ng boses sa app: $(ls $A/voice | wc -l) / 29"
           get() { curl -fsSL --retry 3 -o "$1" "$2"; }
           get $A/three.min.js https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js
           get $A/barlow-latin-400-normal.woff2 https://cdn.jsdelivr.net/npm/@fontsource/barlow@5.2.8/files/barlow-latin-400-normal.woff2

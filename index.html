@@ -495,7 +495,7 @@ function gameOver(){ const nb=P.score>P.best&&P.score>0; saveBest();
   sfxTone(330,0.8,0.2,"triangle",110);
   mode="demo"; reset(); P.fade=1;
   $("ovScore").textContent=fmtN(P.score);
-  $("ovMsg").textContent=nb?"Bagong high score!":"Naubos ang buhay mo. Subukan ulit.";
+  $("ovMsg").textContent=nb?"Bagong high score!":"Naubos ang buhay mo bubu ka ksi. Subukan ulit.";
   $("ovBest").textContent="Best: "+fmtN(P.best);
   $("over").hidden=false; }
 const canLaunch = () => !P.air && P.d<3.0 && P.d>-2.5 && P.w<-1.0 && Math.hypot(P.u,P.w)>5.8 && P.broken<0.35;
@@ -528,7 +528,7 @@ function land(){
   const err=wrap(P.yaw-Math.atan2(P.u,P.w)), a=Math.abs(err);
   burst(P.big?120:35, P.big?4.5:2);
   if(a>1.4){ lose("slam"); return; }
-  if(a>0.95){ P.u*=0.6; P.w*=0.6; P.yaw-=err*0.6; say("Alanganing lapag",true); return; }
+  if(a>0.95){ P.u*=0.6; P.w*=0.6; P.yaw-=err*0.6; say("Alanganing lapag bubu",true); return; }
   P.u*=0.94; P.w*=0.94;
   const n=Math.abs(P.spin)>5?Math.round(Math.abs(P.spin)/(Math.PI*2)):0, gr=P.grabT>0.35;
   if(P.big){ C.airs++; if(n) C.spins++; if(gr) C.grabs++;
@@ -993,8 +993,8 @@ function resize(){ const c=$("game"), w=c.clientWidth||innerWidth, h=c.clientHei
 addEventListener("resize",resize);
 
 /* ---------- Loop ---------- */
-const MSG={back:"Naiwan ka ng alon",front:"Lumayo ka sa alon",foam:"Nilamon ka ng bula",slam:"Bagsak! Hindi nakatutok ang board"};
-const MSGC={slam:"Bagsak! Okay lang, sakay ulit",foam:"Nilamon ka ng bula. Okay lang!"};
+const MSG={back:"Naiwan ka ng alon",front:"Lumayo ka sa alon",foam:"Nilamon ka ng bula HAHAHA",slam:"Bagsak! Hindi nakatutok ang board tanga"};
+const MSGC={slam:"Bagsak! Na naman si tanga",foam:"Nilamon ka ng bula BWHAHAH"};
 function hud(){
   const v=Math.hypot(P.u,P.w+P.carry*WAVE.speed);
   const setT=(id,x)=>{ const e=$(id); if(e.textContent!==x) e.textContent=x; };
@@ -1012,11 +1012,11 @@ function hud(){
     else if(P.state!=="ok"){ t=(chill?MSGC:MSG)[P.state]; bad=!chill; }
     else if(P.popT>0){ t=P.pop; bad=P.popBad; }
     else if(P.air) t="";
-    else if(chill){ if(canLaunch()){ t="Talon na!"; good=true; } else if(P.x-sim.peel<3) t="Malapit ang bula"; else if(P.d>0.3&&P.d<9.5&&P.x-sim.peel<10) t="Ayos ang alon!"; }
-    else if(P.x-sim.peel<3){ t="Habol ang bula, bilisan!"; bad=true; }
+    else if(chill){ if(canLaunch()){ t="Talon na!"; good=true; } else if(P.x-sim.peel<3) t="Malapit ang bula"; else if(P.d>0.3&&P.d<9.5&&P.x-sim.peel<10) t="Ayos ang alon bubu!"; }
+    else if(P.x-sim.peel<3){ t="Habol ang bula, bilisan mo bubu!"; bad=true; }
     else if(canLaunch()){ t="Talon na!"; good=true; }
     else if(P.d<0.3){ t="Nasa tuktok, bumaba ka"; bad=true; }
-    else if(P.d>9.5){ t="Bumalik sa mukha ng alon"; bad=true; }
+    else if(P.d>9.5){ t="Bumalik sa mukha ng alon baliw"; bad=true; }
     else if(P.x-sim.peel<10) t="Nasa pocket!";
   }
   const s=$("status"); if(s.textContent!==t) s.textContent=t; s.classList.toggle("bad",bad); s.classList.toggle("good",good);

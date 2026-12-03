@@ -42,7 +42,7 @@ jobs:
           dependencyResolutionManagement {
               repositories { google(); mavenCentral() }
           }
-          rootProject.name = "SakayAlon"
+          rootProject.name = "Waveskating"
           include ":app"
           EOF
           cat > android/build.gradle <<'EOF'
@@ -90,7 +90,7 @@ jobs:
                   <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
               </queries>
               <application
-                  android:label="Sakay Alon"
+                  android:label="Waveskating"
                   android:icon="@mipmap/ic_launcher"
                   android:theme="@style/AppTheme"
                   android:allowBackup="true">
@@ -287,7 +287,7 @@ jobs:
           import re
           p = "android/app/src/main/assets/index.html"
           h = open(p, encoding="utf-8").read()
-          h = h.replace("Alon Rider", "Sakay Alon")
+          h = h.replace("Alon Rider", "Waveskating")
           h, n = re.subn(r'https://cdn\.jsdelivr\.net/npm/three@[^"]+/three\.min\.js', "three.min.js", h)
           if n != 1:
               raise SystemExit("Hindi nakita ang three.js script sa index.html")
@@ -350,19 +350,19 @@ jobs:
         run: |
           set -e
           gradle -p android assembleRelease --no-daemon
-          cp android/app/build/outputs/apk/release/app-release.apk SakayAlon.apk
+          cp android/app/build/outputs/apk/release/app-release.apk Waveskating.apk
 
       - name: I-upload bilang artifact
         uses: actions/upload-artifact@v7
         with:
-          name: SakayAlon-APK
-          path: SakayAlon.apk
+          name: Waveskating-APK
+          path: Waveskating.apk
 
       - name: Ilagay sa Releases (direktang download sa phone)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${{ github.run_number }}" SakayAlon.apk \
+          gh release create "v1.0.${{ github.run_number }}" Waveskating.apk \
             --target "${{ github.sha }}" \
-            --title "Sakay Alon 1.0.${{ github.run_number }}" \
-            --notes "I-download ang SakayAlon.apk at i-install sa Android 8 pataas."
+            --title "Waveskating 1.0.${{ github.run_number }}" \
+            --notes "I-download ang Waveskating.apk at i-install sa Android 8 pataas."

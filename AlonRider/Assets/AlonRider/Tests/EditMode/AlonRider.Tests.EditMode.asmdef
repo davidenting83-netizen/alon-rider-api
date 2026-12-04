@@ -1,0 +1,21 @@
+{
+    "name": "AlonRider.Tests.EditMode",
+    "rootNamespace": "AlonRider.Tests",
+    "references": [
+        "AlonRider.Core",
+        "AlonRider.Ocean",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

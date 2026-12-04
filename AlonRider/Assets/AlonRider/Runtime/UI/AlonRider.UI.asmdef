@@ -1,0 +1,14 @@
+{
+    "name": "AlonRider.UI",
+    "rootNamespace": "AlonRider.UI",
+    "references": ["AlonRider.Core", "AlonRider.Game"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

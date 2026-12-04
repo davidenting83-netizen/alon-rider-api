@@ -1,0 +1,30 @@
+// Editor/dev-build CPU-vs-GPU parity test. Runs the SAME AROcean.hlsl code the water
+// vertex shader uses, on arbitrary points, so the C# port can be checked against it.
+#pragma kernel CSDisplace
+#pragma kernel CSHeight
+
+#define AR_WITH_SOLVER
+#include "AROcean.hlsl"
+
+uint _Count;
+StructuredBuffer<float2> _InPoints;      // CSDisplace: (u,v)   CSHeight: world (x,z)
+RWStructuredBuffer<float4> _OutData;     // CSDisplace: xyz displaced pos
+                                         // CSHeight  : (height, xzResidual, u, v)
+
+[numthreads(64, 1, 1)]
+void CSDisplace(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count) return;
+    float3 p = AR_Displace(_InPoints[id.x]);
+    _OutData[id.x] = float4(p, 0.0);
+}
+
+[numthreads(64, 1, 1)]
+void CSHeight(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count) return;
+    float2 uv;
+    float3 p;
+    float res = AR_Solve(_InPoints[id.x], uv, p);
+    _OutData[id.x] = float4(p.y, res, uv.x, uv.y);
+}

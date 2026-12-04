@@ -1,0 +1,21 @@
+{
+    "name": "AlonRider.Editor",
+    "rootNamespace": "AlonRider.EditorTools",
+    "references": [
+        "AlonRider.Core",
+        "AlonRider.Ocean",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.Editor"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

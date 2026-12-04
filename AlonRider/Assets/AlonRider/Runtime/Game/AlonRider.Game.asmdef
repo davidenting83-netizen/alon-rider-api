@@ -1,0 +1,14 @@
+{
+    "name": "AlonRider.Game",
+    "rootNamespace": "AlonRider.Game",
+    "references": ["AlonRider.Core", "AlonRider.Ocean", "AlonRider.Rider", "Unity.Mathematics"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

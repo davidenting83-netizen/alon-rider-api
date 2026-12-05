@@ -1,7 +1,14 @@
 {
     "name": "AlonRider.Rider",
     "rootNamespace": "AlonRider.Rider",
-    "references": ["AlonRider.Core", "AlonRider.Ocean", "Unity.Mathematics", "Unity.Burst", "Unity.Collections"],
+    "references": [
+        "AlonRider.Core",
+        "AlonRider.Ocean",
+        "Unity.Mathematics",
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.InputSystem"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

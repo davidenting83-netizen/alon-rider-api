@@ -473,6 +473,25 @@ namespace AlonRider.Ocean
             return TryGetWave(_upcomingSlot, out info);
         }
 
+        /// <summary>
+        /// Part 2: puts the focus (the rider) on the face of a wave. Sets that wave's peel line to focusX - peelBehind
+        /// (prototype reset(): sim.peel = P.x - 14) and returns the focus Z that is distanceFromCrest metres in front of the
+        /// crest line at focusX. The caller then moves the focus transform to (focusX, focusZ).
+        /// </summary>
+        public bool TryPlaceFocusOnWave(int slot, float focusX, float distanceFromCrest, float peelBehind, out float focusZ)
+        {
+            focusZ = 0f;
+            if (!_initialised || slot < 0 || slot >= MaxWaves || !_w[slot].active) return false;
+            focusZ = _w[slot].z + OceanSurface.Bend(_phys, focusX + _w[slot].uShift) + distanceFromCrest;
+            _w[slot].peel = focusX - peelBehind;
+            _fx = focusX;
+            _fz = focusZ;
+            UpdateSelection();
+            WritePhysicsFrame();
+            _prev.CopyWave(_phys, slot);   // the peel jumped: do not interpolate it for one frame
+            return true;
+        }
+
         /// <summary>Crest line Z (parameter space) of a wave at parameter X, i.e. the line d = 0.</summary>
         public float GetCrestZ(int slot, float x)
         {

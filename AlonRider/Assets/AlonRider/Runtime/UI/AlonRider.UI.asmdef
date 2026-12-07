@@ -1,7 +1,16 @@
 {
     "name": "AlonRider.UI",
     "rootNamespace": "AlonRider.UI",
-    "references": ["AlonRider.Core", "AlonRider.Game"],
+    "references": [
+        "AlonRider.Core",
+        "AlonRider.Game",
+        "AlonRider.Ocean",
+        "AlonRider.Rider",
+        "Unity.TextMeshPro",
+        "Unity.ugui",
+        "Unity.InputSystem",
+        "Unity.Mathematics"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

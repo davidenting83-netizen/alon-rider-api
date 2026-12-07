@@ -8,7 +8,12 @@
         "Unity.Collections",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Universal.Editor",
-        "AlonRider.Rider"
+        "AlonRider.Rider",
+        "AlonRider.Game",
+        "AlonRider.UI",
+        "Unity.TextMeshPro",
+        "Unity.ugui",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [
         "Editor"

@@ -40,7 +40,7 @@ function loadPrototype(htmlPath) {
   };
   const names = Object.keys(stubs);
   const body = '"use strict"; let paused=false;\n' + src + `
-  return { P, sim, input, step, reset, pressJump, canLaunch, surface, G, GA, WAVE, wrap, clamp, smooth, bend,
+  return { P, C, sim, input, step, reset, pressJump, canLaunch, surface, G, GA, WAVE, wrap, clamp, smooth, bend,
            displace, setMode:v=>{mode=v;}, getMode:()=>mode, setAssist:v=>{assist=v;}, setGameMode:v=>{gameMode=v;}, newGame, CHILL, EV, assistYaw, autopilot };`;
   const fn = new Function(...names, body);
   return fn(...names.map(n => stubs[n]));

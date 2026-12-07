@@ -14,3 +14,12 @@ Needs only Node 18+. Run from this folder. The prototype path is `../../../index
 `proto_harness.js` slices the sim out of index.html and adds logging-only lines (events); behaviour is untouched.
 `csharp_mirror.js` must be kept in step with `RiderSim.cs` by hand. Config defaults are parsed from `RiderConfig.cs`.
 `parity_paths.png` is the overlay of prototype and port traces.
+
+## Part 3 checks
+
+| Command | What it does |
+|---|---|
+| `node score_parity.js [fuzz\|sim\|all] [--golden]` | Slices the prototype's real scoring code out of index.html and compares it with `score_mirror.js` (JS transcription of `ScoreSystem.cs` / `Goals.cs`) after every op. `--golden` writes `Tests/EditMode/Golden/score/score_ops.json` for `ScoreTests`. |
+| `python3 ui_layout_check.py [--no-plot]` | Mirror of `UiLayout.cs` + `RiderTouchLayout`: overlap, safe-area, thumb-size and card-fit checks on 8 screen sizes; writes `ui_layouts.png`. |
+
+Keep `score_mirror.js` and `ui_layout_check.py` in step with the C# by hand.

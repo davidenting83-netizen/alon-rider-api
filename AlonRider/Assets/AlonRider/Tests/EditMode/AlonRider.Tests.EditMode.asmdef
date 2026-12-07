@@ -8,7 +8,9 @@
         "Unity.Collections",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "AlonRider.Rider"
+        "AlonRider.Rider",
+        "AlonRider.Game",
+        "AlonRider.UI"
     ],
     "includePlatforms": [
         "Editor"

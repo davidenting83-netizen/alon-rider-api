@@ -28,6 +28,23 @@ namespace AlonRider.Rider
         private int _wipeSeed;
         private RiderFallState _lastFall;
 
+        private bool _goofy;
+
+        /// <summary>
+        /// Stance (pause menu "Tindig"). Cosmetic: mirrors the deck left to right. The placeholder is symmetric, so nothing visible changes
+        /// until the Part 4 character exists; the physics never reads it.
+        /// </summary>
+        public bool Goofy
+        {
+            get { return _goofy; }
+            set { _goofy = value; ApplyStance(); }
+        }
+
+        private void ApplyStance()
+        {
+            if (deck != null) deck.localScale = new Vector3(_goofy ? -1f : 1f, 1f, 1f);
+        }
+
         /// <summary>Visual board pose this frame (what a camera should follow).</summary>
         public Transform Board { get { return board; } }
         /// <summary>Interpolated position of the rider this frame.</summary>
@@ -50,6 +67,7 @@ namespace AlonRider.Rider
                 if (_placeholder == null) _placeholder = gameObject.AddComponent<RiderPlaceholder>();
                 _placeholder.Build(deck);
             }
+            ApplyStance();
         }
 
         private void LateUpdate()

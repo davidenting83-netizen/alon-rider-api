@@ -1,7 +1,13 @@
 {
     "name": "AlonRider.Game",
     "rootNamespace": "AlonRider.Game",
-    "references": ["AlonRider.Core", "AlonRider.Ocean", "AlonRider.Rider", "Unity.Mathematics"],
+    "references": [
+        "AlonRider.Core",
+        "AlonRider.Ocean",
+        "AlonRider.Rider",
+        "Unity.Mathematics",
+        "Unity.InputSystem"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

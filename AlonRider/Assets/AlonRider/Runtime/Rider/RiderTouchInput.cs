@@ -6,7 +6,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace AlonRider.Rider
 {
-    public enum TouchZone : byte { None = 0, Left = 1, Right = 2, Talon = 3, Pump = 4, Stall = 5, Drag = 6 }
+    public enum TouchZone : byte { None = 0, Left = 1, Right = 2, Talon = 3, Pump = 4, Stall = 5, Drag = 6, Blocked = 7 }
 
     /// <summary>Where the pads are, in screen pixels with the origin at the bottom-left (Input System convention). Pure, unit tested.</summary>
     public static class RiderTouchLayout
@@ -49,7 +49,7 @@ namespace AlonRider.Rider
     /// On-screen controls: LEFT / RIGHT pads, PUMP, TALON (jump), STALL-GRAB and drag-to-steer anywhere else.
     /// Fingers are captured by the control they started on (a pad stays held while the finger slides off it, like pointer capture
     /// in the prototype). Reads EnhancedTouch, so it also works with the editor's touch simulation (mouse as finger).
-    /// The pad drawing is a placeholder (IMGUI) until the UI part; the logic is final.
+    /// The IMGUI pad drawing below is only a fallback for scenes without the Part 3 UI (set Overlay to Never when the UI draws them).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RiderTouchInput : MonoBehaviour
@@ -69,6 +69,13 @@ namespace AlonRider.Rider
         private Rect _layoutSafe;
         private float _layoutDpi;
         private float _layoutScale;
+        private readonly Rect[] _blockedRects = new Rect[4];
+        private int _blockedRectCount;
+        private int _blockedFingers;       // fingers that must be ignored until they lift (they started on a menu or before the controls were active)
+        private bool _active = true;
+        private float _dpiOverride;
+        private float _sensitivityScale = 1f;
+        private int _layoutVersion;
         private bool _jumpLatch;
         private float _dragAxis;
         private int _dragFinger = -1;
@@ -81,6 +88,80 @@ namespace AlonRider.Rider
         public bool TalonHeld { get { return _held[(int)TouchZone.Talon]; } }
         /// <summary>-1..1, positive = finger dragged to the right.</summary>
         public float DragAxis { get { return _dragAxis; } }
+
+        /// <summary>The UI part draws the pads itself: set Never to hide the placeholder IMGUI boxes.</summary>
+        public OverlayMode Overlay { get { return overlay; } set { overlay = value; } }
+        public bool Active { get { return _active; } }
+
+        /// <summary>
+        /// Multiplier on the drag steering (pause menu "Sensitibidad", 0.5 to 1.5). It scales the finger-travel-to-steer gain.
+        /// </summary>
+        public float SensitivityScale { get { return _sensitivityScale; } set { _sensitivityScale = Mathf.Clamp(value, 0.25f, 2f); } }
+
+        /// <summary>
+        /// When above 0, the pad layout uses this dpi instead of Screen.dpi, so the pads follow the UI scale (the UI part sets scale * 160).
+        /// The drag range keeps using the real dpi because it is a physical distance.
+        /// </summary>
+        public float DpiOverride { get { return _dpiOverride; } set { _dpiOverride = Mathf.Max(0f, value); } }
+
+        /// <summary>Increases whenever the pads moved, so the UI redraws them only then.</summary>
+        public int LayoutVersion { get { return _layoutVersion; } }
+
+        /// <summary>Pad rectangle in screen pixels, origin bottom-left. Zero rect for zones that are not pads.</summary>
+        public Rect PadRect(TouchZone zone)
+        {
+            EnsureLayout();
+            switch (zone)
+            {
+                case TouchZone.Left: return _rects[0];
+                case TouchZone.Right: return _rects[1];
+                case TouchZone.Talon: return _rects[2];
+                case TouchZone.Pump: return _rects[3];
+                case TouchZone.Stall: return _rects[4];
+            }
+            return default;
+        }
+
+        public bool IsHeld(TouchZone zone)
+        {
+            int i = (int)zone;
+            return i >= 0 && i < _held.Length && _held[i];
+        }
+
+        /// <summary>
+        /// Screen rectangles (bottom-left origin) that belong to the UI, such as the pause button: a finger that starts inside one
+        /// never steers or presses a pad. At most 4.
+        /// </summary>
+        public void SetBlockedRects(Rect[] rects, int count)
+        {
+            _blockedRectCount = Mathf.Clamp(count, 0, _blockedRects.Length);
+            for (int i = 0; i < _blockedRectCount; i++) _blockedRects[i] = rects[i];
+        }
+
+        /// <summary>
+        /// Turns the controls on or off (menus, pause, game over). Turning them on ignores every finger that is already down
+        /// (the one that tapped a menu button) until it lifts, so a button press never turns into a jump or a steer.
+        /// </summary>
+        public void SetActive(bool active)
+        {
+            if (_active == active) return;
+            _active = active;
+            ClearAll();
+            if (active) _blockedFingers = CurrentFingerMask();
+        }
+
+        private int CurrentFingerMask()
+        {
+            int mask = 0;
+            if (!_touchEnabled) return mask;
+            var touches = Touch.activeTouches;
+            for (int t = 0; t < touches.Count; t++)
+            {
+                int id = touches[t].finger.index;
+                if (id >= 0 && id < MaxFingers) mask |= 1 << id;
+            }
+            return mask;
+        }
 
         private void OnEnable()
         {
@@ -98,6 +179,7 @@ namespace AlonRider.Rider
 #endif
             EnhancedTouchSupport.Disable();
             _touchEnabled = false;
+            _blockedFingers = 0;
             ClearAll();
         }
 
@@ -125,17 +207,24 @@ namespace AlonRider.Rider
         private void EnsureLayout()
         {
             Rect safe = Screen.safeArea;
-            float dpi = Screen.dpi;
+            float dpi = _dpiOverride > 0f ? _dpiOverride : Screen.dpi;
             float scale = config != null ? config.padScale : 1f;
             if (safe == _layoutSafe && Mathf.Approximately(dpi, _layoutDpi) && Mathf.Approximately(scale, _layoutScale)) return;
             _layoutSafe = safe; _layoutDpi = dpi; _layoutScale = scale;
             RiderTouchLayout.Compute(safe, dpi, config, _rects);
+            _layoutVersion++;
         }
 
         private void Update()
         {
             if (!_touchEnabled) return;
             EnsureLayout();
+
+            if (!_active)
+            {
+                for (int i = 0; i < _held.Length; i++) _held[i] = false;
+                return;
+            }
 
             for (int i = 0; i < _held.Length; i++) _held[i] = false;
             int seenMask = 0;
@@ -152,12 +241,16 @@ namespace AlonRider.Rider
                 if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
                 {
                     ReleaseFinger(id);
+                    _blockedFingers &= ~(1 << id);
                     continue;
                 }
 
+                if ((_blockedFingers & (1 << id)) != 0) continue;     // started on a menu button: not ours
+
                 if (_zoneOfFinger[id] == TouchZone.None)
                 {
-                    TouchZone z = RiderTouchLayout.HitTest(_rects, pos);
+                    TouchZone z = InBlockedRect(pos) ? TouchZone.Blocked : RiderTouchLayout.HitTest(_rects, pos);
+                    if (z == TouchZone.Blocked) { _blockedFingers |= 1 << id; continue; }
                     _zoneOfFinger[id] = z;
                     if (z == TouchZone.Talon) _jumpLatch = true;         // press edge, latched until the next fixed step
                     if (z == TouchZone.Drag && _dragFinger < 0) { _dragFinger = id; _dragStart[id] = pos; }
@@ -169,6 +262,7 @@ namespace AlonRider.Rider
             }
 
             // fingers that vanished without an Ended phase
+            _blockedFingers &= seenMask;
             for (int id = 0; id < MaxFingers; id++)
                 if ((seenMask & (1 << id)) == 0 && _zoneOfFinger[id] != TouchZone.None) ReleaseFinger(id);
 
@@ -177,10 +271,17 @@ namespace AlonRider.Rider
                 float dpi = Screen.dpi > 0f ? Screen.dpi : 160f;
                 float range = (config != null ? config.dragRangeCm : 2.1f) / 2.54f * dpi;
                 float dz = config != null ? config.dragDeadzone : 0.06f;
-                float sens = config != null ? config.dragSensitivity : 1f;
+                float sens = (config != null ? config.dragSensitivity : 1f) * _sensitivityScale;
                 _dragAxis = RiderInputMath.DragToAxis(_dragNow[_dragFinger].x - _dragStart[_dragFinger].x, range, dz, sens);
             }
             else _dragAxis = 0f;
+        }
+
+        private bool InBlockedRect(Vector2 p)
+        {
+            for (int i = 0; i < _blockedRectCount; i++)
+                if (_blockedRects[i].Contains(p)) return true;
+            return false;
         }
 
         private void ReleaseFinger(int id)
@@ -201,7 +302,7 @@ namespace AlonRider.Rider
 
         private void OnGUI()
         {
-            if (!_touchEnabled || !ShowOverlay() || Event.current.type != EventType.Repaint) return;
+            if (!_touchEnabled || !_active || !ShowOverlay() || Event.current.type != EventType.Repaint) return;
             EnsureLayout();
             if (_style == null)
             {

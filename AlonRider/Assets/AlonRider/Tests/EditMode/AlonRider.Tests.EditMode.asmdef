@@ -9,6 +9,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "AlonRider.Rider",
+        "AlonRider.Audio",
         "AlonRider.Game",
         "AlonRider.UI",
         "Unity.Animation.Rigging",

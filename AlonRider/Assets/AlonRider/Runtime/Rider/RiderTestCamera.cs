@@ -25,6 +25,7 @@ namespace AlonRider.Rider
         private bool _init;
         private int _teleports = -1;
         private int _mode;
+        private float _flipWeight;
 
         /// <summary>0 Sunod, 1 Tabi, 2 Malapit. Switching snaps to the new view (no flying across the scene).</summary>
         public int Mode
@@ -92,9 +93,25 @@ namespace AlonRider.Rider
                 }
             }
 
+            // Part 6 backflip cinematic side-low upright angle (never rolls camera horizon -> non-nauseating)
+            RiderState rs = view.Rider.State;
+            bool wantFlipCam = rs.flipActive && rs.fall == RiderFallState.Ok && (rs.flipRemTime > 0.22f || rs.flipAngle < 5.1f);
+            float flipRate = wantFlipCam ? 9.5f : 5.5f;
+            _flipWeight += ((wantFlipCam ? 1f : 0f) - _flipWeight) * (1f - Mathf.Exp(-flipRate * Time.deltaTime));
+            if (_flipWeight > 0.001f)
+            {
+                Vector3 fwd = new Vector3(fx, 0f, fz);
+                Vector3 side = new Vector3(fz, 0f, -fx);
+                Vector3 flipP = p + side * 4.9f - fwd * 1.5f + Vector3.up * 0.85f;
+                Vector3 flipL = p + fwd * 0.35f + Vector3.up * 0.65f;
+                wantP = Vector3.Lerp(wantP, flipP, _flipWeight);
+                wantL = Vector3.Lerp(wantL, flipL, _flipWeight);
+            }
+
             if (!_init || view.Rider.TeleportCount != _teleports)
             {
                 _teleports = view.Rider.TeleportCount;
+                _flipWeight = 0f;
                 _pos = wantP; _look = wantL; _init = true;
             }
             else

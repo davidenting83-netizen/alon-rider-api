@@ -136,10 +136,20 @@ namespace AlonRider.Game
             Version++;
         }
 
-        /// <summary>For later, when FLIP exists.</summary>
+        /// <summary>Part 6 clean backflip goal counter.</summary>
         public void LandedBackflip()
         {
             _c.backflips++;
+            Version++;
+        }
+
+        /// <summary>Part 6 sketchy landing: survives without wiping out, but cuts the active combo chain.</summary>
+        public void ReduceChain(float keepFraction)
+        {
+            float keep = Math.Max(0f, Math.Min(1f, keepFraction));
+            Chain = Math.Max(0, (int)Math.Floor(Chain * keep));
+            Multiplier = Math.Max(1, Math.Min(Rules.maxMultiplier, Chain));
+            if (Chain == 0) ComboTime = Math.Min(ComboTime, Rules.comboWindow * 0.6f);
             Version++;
         }
 

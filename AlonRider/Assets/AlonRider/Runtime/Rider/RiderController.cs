@@ -65,6 +65,8 @@ namespace AlonRider.Rider
         /// <summary>a = quality, b = 1 big air, f0 air time, f1 yaw error, f2 spins (360s), f3 grab seconds.</summary>
         public event Action<RiderEvent> OnLandDetailed;
         public event Action<RiderFallState> OnWipeout;
+        /// <summary>Wipeout with Diskarsya crash flag (true when caused by a bad backflip landing).</summary>
+        public event Action<RiderFallState, bool> OnWipeoutDetailed;
         /// <summary>true = big air, false = small hop.</summary>
         public event Action<bool> OnTakeoff;
         public event Action OnRespawn;
@@ -238,6 +240,8 @@ namespace AlonRider.Rider
             ctx.tubeCapable = info.tubeCapable;
             ctx.scoreMultiplier = info.scoreMultiplier;
             ctx.waveId = info.id;
+            ctx.waveSize = (int)info.size;
+            ctx.hasWaveSize = true;
             return true;
         }
 
@@ -312,6 +316,15 @@ namespace AlonRider.Rider
             _state.respawned = false;
             _state.respawnDueSent = false;
             _state.sinceLaunchable = 99f;
+            _state.flipActive = false;
+            _state.flipAngle = 0f;
+            _state.flipRateMult = 1f;
+            _state.flipAvail = false;
+            _state.flipTooLow = false;
+            _state.flipRemTime = 0f;
+            _state.flipGrabbed = false;
+            _state.lastLandPitchErrDeg = 0f;
+            _state.lastLandDiskarsya = false;
             _state.d = ctx.valid ? (z - RiderSim.CrestAt(ctx, x)) : config.respawnDistance;
             _state.carry = 1f;
 
@@ -372,6 +385,7 @@ namespace AlonRider.Rider
                         break;
                     case RiderEventType.Wipeout:
                         if (OnWipeout != null) OnWipeout((RiderFallState)e.a);
+                        if (OnWipeoutDetailed != null) OnWipeoutDetailed((RiderFallState)e.a, e.b != 0);
                         break;
                     case RiderEventType.Respawn:
                         if (OnRespawn != null) OnRespawn();

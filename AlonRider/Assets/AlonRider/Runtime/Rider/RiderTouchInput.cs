@@ -6,7 +6,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace AlonRider.Rider
 {
-    public enum TouchZone : byte { None = 0, Left = 1, Right = 2, Talon = 3, Pump = 4, Stall = 5, Drag = 6, Blocked = 7 }
+    public enum TouchZone : byte { None = 0, Left = 1, Right = 2, Talon = 3, Pump = 4, Stall = 5, Drag = 6, Blocked = 7, Flip = 8 }
 
     /// <summary>Where the pads are, in screen pixels with the origin at the bottom-left (Input System convention). Pure, unit tested.</summary>
     public static class RiderTouchLayout
@@ -33,6 +33,20 @@ namespace AlonRider.Rider
             rects[4] = new Rect(xr, y0, w, h);                         // Stall-Grab (bottom)
         }
 
+        /// <summary>Part 6 FLIP pad rectangle: positioned directly to the left of TALON.</summary>
+        public static Rect ComputeFlipRect(Rect safeArea, float dpi, RiderConfig c)
+        {
+            float pxPerDp = (dpi > 0f ? dpi : 160f) / 160f * (c != null ? c.padScale : 1f);
+            float w = (c != null ? c.padWidthDp : 70f) * pxPerDp;
+            float h = (c != null ? c.padHeightDp : 62f) * pxPerDp;
+            float gap = (c != null ? c.padGapDp : 10f) * pxPerDp;
+            float margin = (c != null ? c.padMarginDp : 16f) * pxPerDp;
+
+            float y0 = safeArea.yMin + margin;
+            float xr = safeArea.xMax - margin - w;
+            return new Rect(xr - w - gap, y0 + 2f * (h + gap), w, h);
+        }
+
         /// <summary>Which pad contains the point, or Drag when none does.</summary>
         public static TouchZone HitTest(Rect[] rects, Vector2 p)
         {
@@ -46,7 +60,7 @@ namespace AlonRider.Rider
     }
 
     /// <summary>
-    /// On-screen controls: LEFT / RIGHT pads, PUMP, TALON (jump), STALL-GRAB and drag-to-steer anywhere else.
+    /// On-screen controls: LEFT / RIGHT pads, PUMP, TALON (jump), STALL-GRAB, contextual FLIP (big air) and drag-to-steer anywhere else.
     /// Fingers are captured by the control they started on (a pad stays held while the finger slides off it, like pointer capture
     /// in the prototype). Reads EnhancedTouch, so it also works with the editor's touch simulation (mouse as finger).
     /// The IMGUI pad drawing below is only a fallback for scenes without the Part 3 UI (set Overlay to Never when the UI draws them).
@@ -64,8 +78,10 @@ namespace AlonRider.Rider
         private readonly TouchZone[] _zoneOfFinger = new TouchZone[MaxFingers];
         private readonly Vector2[] _dragStart = new Vector2[MaxFingers];
         private readonly Vector2[] _dragNow = new Vector2[MaxFingers];
+        private readonly bool[] _swipeFlipConsumed = new bool[MaxFingers];
         private readonly Rect[] _rects = new Rect[RiderTouchLayout.PadCount];
-        private readonly bool[] _held = new bool[8];
+        private Rect _flipRect;
+        private readonly bool[] _held = new bool[9];
         private Rect _layoutSafe;
         private float _layoutDpi;
         private float _layoutScale;
@@ -77,6 +93,11 @@ namespace AlonRider.Rider
         private float _sensitivityScale = 1f;
         private int _layoutVersion;
         private bool _jumpLatch;
+        private bool _flipLatch;
+        private bool _flipTooLowTapLatch;
+        private bool _flipVisible;
+        private bool _flipEnabled;
+        private bool _flipActive;
         private float _dragAxis;
         private int _dragFinger = -1;
         private bool _touchEnabled;
@@ -86,8 +107,13 @@ namespace AlonRider.Rider
         public bool Pump { get { return _held[(int)TouchZone.Pump]; } }
         public bool Stall { get { return _held[(int)TouchZone.Stall]; } }
         public bool TalonHeld { get { return _held[(int)TouchZone.Talon]; } }
+        public bool FlipHeld { get { return _held[(int)TouchZone.Flip]; } }
         /// <summary>-1..1, positive = finger dragged to the right.</summary>
         public float DragAxis { get { return _dragAxis; } }
+
+        public bool FlipVisible { get { return _flipVisible; } }
+        public bool FlipEnabled { get { return _flipEnabled; } }
+        public bool FlipActive { get { return _flipActive; } }
 
         /// <summary>The UI part draws the pads itself: set Never to hide the placeholder IMGUI boxes.</summary>
         public OverlayMode Overlay { get { return overlay; } set { overlay = value; } }
@@ -107,6 +133,14 @@ namespace AlonRider.Rider
         /// <summary>Increases whenever the pads moved, so the UI redraws them only then.</summary>
         public int LayoutVersion { get { return _layoutVersion; } }
 
+        /// <summary>Updates contextual FLIP pad state from gameplay/airtime check.</summary>
+        public void SetFlipPadState(bool visible, bool enabled, bool activeFlip)
+        {
+            _flipVisible = visible;
+            _flipEnabled = visible && enabled;
+            _flipActive = visible && activeFlip;
+        }
+
         /// <summary>Pad rectangle in screen pixels, origin bottom-left. Zero rect for zones that are not pads.</summary>
         public Rect PadRect(TouchZone zone)
         {
@@ -118,6 +152,7 @@ namespace AlonRider.Rider
                 case TouchZone.Talon: return _rects[2];
                 case TouchZone.Pump: return _rects[3];
                 case TouchZone.Stall: return _rects[4];
+                case TouchZone.Flip: return _flipRect;
             }
             return default;
         }
@@ -190,18 +225,40 @@ namespace AlonRider.Rider
             return j;
         }
 
+        public bool ConsumeFlip()
+        {
+            bool f = _flipLatch;
+            _flipLatch = false;
+            return f;
+        }
+
+        public bool ConsumeFlipTooLowTap()
+        {
+            bool f = _flipTooLowTapLatch;
+            _flipTooLowTapLatch = false;
+            return f;
+        }
+
         public void ClearLatches()
         {
             _jumpLatch = false;
+            _flipLatch = false;
+            _flipTooLowTapLatch = false;
         }
 
         private void ClearAll()
         {
-            for (int i = 0; i < MaxFingers; i++) _zoneOfFinger[i] = TouchZone.None;
+            for (int i = 0; i < MaxFingers; i++)
+            {
+                _zoneOfFinger[i] = TouchZone.None;
+                _swipeFlipConsumed[i] = false;
+            }
             for (int i = 0; i < _held.Length; i++) _held[i] = false;
             _dragAxis = 0f;
             _dragFinger = -1;
             _jumpLatch = false;
+            _flipLatch = false;
+            _flipTooLowTapLatch = false;
         }
 
         private void EnsureLayout()
@@ -212,6 +269,7 @@ namespace AlonRider.Rider
             if (safe == _layoutSafe && Mathf.Approximately(dpi, _layoutDpi) && Mathf.Approximately(scale, _layoutScale)) return;
             _layoutSafe = safe; _layoutDpi = dpi; _layoutScale = scale;
             RiderTouchLayout.Compute(safe, dpi, config, _rects);
+            _flipRect = RiderTouchLayout.ComputeFlipRect(safe, dpi, config);
             _layoutVersion++;
         }
 
@@ -228,6 +286,9 @@ namespace AlonRider.Rider
 
             for (int i = 0; i < _held.Length; i++) _held[i] = false;
             int seenMask = 0;
+            float realDpi = Screen.dpi > 0f ? Screen.dpi : 160f;
+            float swipeThreshPx = (config != null ? config.flipSwipeThresholdCm : 1.15f) / 2.54f * realDpi;
+            bool swipeEnabled = config == null || config.flipSwipeEnabled;
 
             var touches = Touch.activeTouches;
             for (int t = 0; t < touches.Count; t++)
@@ -249,15 +310,39 @@ namespace AlonRider.Rider
 
                 if (_zoneOfFinger[id] == TouchZone.None)
                 {
-                    TouchZone z = InBlockedRect(pos) ? TouchZone.Blocked : RiderTouchLayout.HitTest(_rects, pos);
+                    TouchZone z;
+                    if (InBlockedRect(pos)) z = TouchZone.Blocked;
+                    else if (_flipVisible && _flipRect.Contains(pos)) z = TouchZone.Flip;
+                    else z = RiderTouchLayout.HitTest(_rects, pos);
+
                     if (z == TouchZone.Blocked) { _blockedFingers |= 1 << id; continue; }
                     _zoneOfFinger[id] = z;
                     if (z == TouchZone.Talon) _jumpLatch = true;         // press edge, latched until the next fixed step
-                    if (z == TouchZone.Drag && _dragFinger < 0) { _dragFinger = id; _dragStart[id] = pos; }
+                    if (z == TouchZone.Flip)
+                    {
+                        if (_flipEnabled || _flipActive) _flipLatch = true;
+                        else _flipTooLowTapLatch = true;
+                    }
+                    if (z == TouchZone.Drag && _dragFinger < 0)
+                    {
+                        _dragFinger = id;
+                        _dragStart[id] = pos;
+                        _swipeFlipConsumed[id] = false;
+                    }
                     else if (z == TouchZone.Drag) _zoneOfFinger[id] = TouchZone.None;   // only one steering finger
                 }
                 _dragNow[id] = pos;
                 TouchZone zone = _zoneOfFinger[id];
+                if (zone == TouchZone.Drag && swipeEnabled && _flipVisible && !_swipeFlipConsumed[id])
+                {
+                    // Bottom-left screen origin: downward swipe decreases Y
+                    if (_dragStart[id].y - pos.y >= swipeThreshPx)
+                    {
+                        _swipeFlipConsumed[id] = true;
+                        if (_flipEnabled || _flipActive) _flipLatch = true;
+                        else _flipTooLowTapLatch = true;
+                    }
+                }
                 if (zone != TouchZone.None && zone != TouchZone.Drag) _held[(int)zone] = true;
             }
 
@@ -268,8 +353,7 @@ namespace AlonRider.Rider
 
             if (_dragFinger >= 0)
             {
-                float dpi = Screen.dpi > 0f ? Screen.dpi : 160f;
-                float range = (config != null ? config.dragRangeCm : 2.1f) / 2.54f * dpi;
+                float range = (config != null ? config.dragRangeCm : 2.1f) / 2.54f * realDpi;
                 float dz = config != null ? config.dragDeadzone : 0.06f;
                 float sens = (config != null ? config.dragSensitivity : 1f) * _sensitivityScale;
                 _dragAxis = RiderInputMath.DragToAxis(_dragNow[_dragFinger].x - _dragStart[_dragFinger].x, range, dz, sens);
@@ -288,6 +372,7 @@ namespace AlonRider.Rider
         {
             if (_dragFinger == id) { _dragFinger = -1; _dragAxis = 0f; }
             _zoneOfFinger[id] = TouchZone.None;
+            _swipeFlipConsumed[id] = false;
         }
 
         // ------------------------------------------------------------------ placeholder drawing (replaced by the UI part)
@@ -321,6 +406,12 @@ namespace AlonRider.Rider
                 var gui = new Rect(r.x, Screen.height - r.yMax, r.width, r.height);   // IMGUI has the origin at the top-left
                 GUI.color = _held[(int)zones[i]] ? new Color(1f, 0.85f, 0.3f, 0.95f) : new Color(1f, 1f, 1f, 0.55f);
                 GUI.Box(gui, labels[i], _style);
+            }
+            if (_flipVisible)
+            {
+                var gui = new Rect(_flipRect.x, Screen.height - _flipRect.yMax, _flipRect.width, _flipRect.height);
+                GUI.color = _flipActive ? new Color(1f, 0.85f, 0.3f, 0.95f) : (_flipEnabled ? new Color(0.35f, 0.95f, 0.85f, 0.85f) : new Color(0.9f, 0.2f, 0.2f, 0.8f));
+                GUI.Box(gui, _flipEnabled || _flipActive ? "FLIP" : "Mababa\npa!", _style);
             }
             GUI.color = old;
         }

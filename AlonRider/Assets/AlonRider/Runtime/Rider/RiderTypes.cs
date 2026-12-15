@@ -20,7 +20,7 @@ namespace AlonRider.Rider
 
     public enum LandQuality : byte { Clean = 0, Sketchy = 1, Slam = 2 }
 
-    public enum TrickKind : byte { BottomTurn = 0, TopTurn = 1, Snap = 2, Cutback = 3, MiniGrab = 4, Air = 5, Tube = 6 }
+    public enum TrickKind : byte { BottomTurn = 0, TopTurn = 1, Snap = 2, Cutback = 3, MiniGrab = 4, Air = 5, Tube = 6, Backflip = 7 }
 
     /// <summary>Player = input drives the rider. Demo = autopilot (main-menu background), no tricks are reported.</summary>
     public enum RiderRunMode : byte { Player = 0, Demo = 1 }
@@ -47,6 +47,8 @@ namespace AlonRider.Rider
         public bool stallGrab;
         /// <summary>TALON (jump). True only for the first fixed step after the press (edge, latched by the input layer).</summary>
         public bool jumpPressed;
+        /// <summary>FLIP (backflip). True only for the first fixed step after press or swipe-down gesture.</summary>
+        public bool flipPressed;
     }
 
     /// <summary>Everything the simulation knows about the rider. Mirrors the prototype's P (physics fields only).</summary>
@@ -91,6 +93,25 @@ namespace AlonRider.Rider
         public bool grabbing;
         public float vy, airT, spin, grabT;
 
+        // --- Part 6: backflip & landing risk
+        public bool flipActive;
+        /// <summary>Total backward pitch rotation accumulated during the current backflip (radians, local +X/-X axis).</summary>
+        public float flipAngle;
+        /// <summary>Active rotation speed multiplier (1 = base; repeat FLIP taps speed up rotation).</summary>
+        public float flipRateMult;
+        /// <summary>True while in big air with enough remaining airtime T (and wave size) to start a backflip.</summary>
+        public bool flipAvail;
+        /// <summary>True in big air when not flipping and airtime T (or wave size) is too short ('Mababa pa!').</summary>
+        public bool flipTooLow;
+        /// <summary>Remaining predicted airtime T in seconds using OceanSurface.</summary>
+        public float flipRemTime;
+        /// <summary>True if a rail grab was held during this backflip (awards grab bonus).</summary>
+        public bool flipGrabbed;
+        /// <summary>Pitch error in degrees against surface normal at the last touchdown.</summary>
+        public float lastLandPitchErrDeg;
+        /// <summary>True if the last wipeout came from a violent Diskarsya backflip landing.</summary>
+        public bool lastLandDiskarsya;
+
         // --- jump
         public float jumpBuf;
         public bool jumpOK;
@@ -125,6 +146,7 @@ namespace AlonRider.Rider
             s.d = c.respawnDistance;
             s.carry = 1f;
             s.sinceLaunchable = 99f;
+            s.flipRateMult = 1f;
             return s;
         }
     }
@@ -157,6 +179,9 @@ namespace AlonRider.Rider
         public bool tubeCapable;
         public float scoreMultiplier;
         public int waveId;
+        /// <summary>WaveSizeClass as int (0 = Small, 1 = Medium, 2 = Large).</summary>
+        public int waveSize;
+        public bool hasWaveSize;
     }
 
     /// <summary>
@@ -177,7 +202,7 @@ namespace AlonRider.Rider
         // Spray: a = (int)SprayKind, pos/vel = emitter position and world velocity of the rider,
         //        f0 = expected particle count this step (fractional, the VFX stochastically rounds), f1 = sideways speed,
         //        f2 = rail hardness 0..1, f3 = 1 when snapping, f4 = power (burst size / strength), yaw = heading
-        public int a, b;
+        public int a, b, c;
         public float f0, f1, f2, f3, f4;
         public float yaw;
         public float3 pos, vel;

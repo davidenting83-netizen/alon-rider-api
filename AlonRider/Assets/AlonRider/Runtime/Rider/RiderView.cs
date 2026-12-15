@@ -26,6 +26,7 @@ namespace AlonRider.Rider
         private float _roll;
         private float _tumbleRoll, _tumblePitch;
         private float _backflipPitchDeg;
+        private float _flipAngleRad;
         private float _crouch = 0.2f;
         private int _lastTeleportStep = -1;
         private int _wipeSeed;
@@ -105,6 +106,7 @@ namespace AlonRider.Rider
             _roll = 0f;
             _tumbleRoll = 0f;
             _tumblePitch = 0f;
+            _flipAngleRad = 0f;
         }
 
         private void Awake()
@@ -171,10 +173,12 @@ namespace AlonRider.Rider
 
             float y;
             Quaternion target;
+            bool flipping = airborne && (a.flipActive || b.flipActive);
             if (airborne)
             {
                 y = RiderInterpolation.Lerp(a.y, b.y, alpha) + 0.02f;
-                Vector3 fwd = new Vector3(fx, Mathf.Clamp(vy * c.airPitchPerVy, -c.airPitchMax, c.airPitchMax), fz).normalized;
+                float pitchY = flipping ? 0f : Mathf.Clamp(vy * c.airPitchPerVy, -c.airPitchMax, c.airPitchMax);
+                Vector3 fwd = new Vector3(fx, pitchY, fz).normalized;
                 target = Quaternion.LookRotation(fwd, Vector3.up);
             }
             else
@@ -203,17 +207,31 @@ namespace AlonRider.Rider
                 _lastTeleportStep = rider.TeleportCount;
                 _spring.Snap(target);
                 _roll = 0f;
+                _flipAngleRad = 0f;
             }
             else _spring.Step(target, dt, c.boardSpringFrequency, c.boardSpringDamping);
 
             _roll += (-lean * c.railRoll - _roll) * (1f - Mathf.Exp(-c.railRollRate * dt));
 
+            float flipDeg = 0f;
+            if (!fallen && b.flipActive)
+            {
+                float prevFlip = a.flipActive ? a.flipAngle : 0f;
+                _flipAngleRad = RiderInterpolation.Lerp(prevFlip, b.flipAngle, alpha);
+                flipDeg = _flipAngleRad * Mathf.Rad2Deg;
+            }
+            else
+            {
+                _flipAngleRad = 0f;
+            }
+
             board.SetPositionAndRotation(new Vector3(x, y, z), _spring.rotation);
-            deck.localRotation = Quaternion.Euler(
-                _tumblePitch * Mathf.Rad2Deg + _backflipPitchDeg,
-                0f,
-                (_roll + _tumbleRoll) * Mathf.Rad2Deg);
-            // Unity is left-handed: a negative roll about +Z dips the right rail, which is the inside of a turn with +lean.
+            // Pure quaternion composition (no Euler/gimbal problems when combined with big-air spin yaw on Board).
+            // Unity is left-handed: negative rotation around local +X pitches nose up & rider backward (backflip);
+            // negative roll about +Z dips the right rail, which is the inside of a turn with +lean.
+            Quaternion qFlip = Quaternion.AngleAxis(_tumblePitch * Mathf.Rad2Deg + _backflipPitchDeg - flipDeg, Vector3.right);
+            Quaternion qRoll = Quaternion.AngleAxis((_roll + _tumbleRoll) * Mathf.Rad2Deg, Vector3.forward);
+            deck.localRotation = qFlip * qRoll;
 
             VisualPosition = new Vector3(x, y, z);
             VisualYaw = yaw;

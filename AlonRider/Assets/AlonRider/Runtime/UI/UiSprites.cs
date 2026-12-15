@@ -9,6 +9,7 @@ namespace AlonRider.UI
     {
         private static Sprite _round;
         private static Sprite _disc;
+        private static Sprite _ring;
         private static Sprite _arrow;
         private static Sprite _white;
 
@@ -28,6 +29,16 @@ namespace AlonRider.UI
             {
                 if (_disc == null) _disc = MakeRounded(64, 32f, 0f);
                 return _disc;
+            }
+        }
+
+        /// <summary>Anti-aliased circular ring for radial rotation meters.</summary>
+        public static Sprite Ring
+        {
+            get
+            {
+                if (_ring == null) _ring = MakeRing(128, 0.70f, 0.94f);
+                return _ring;
             }
         }
 
@@ -113,6 +124,36 @@ namespace AlonRider.UI
                             if (Mathf.Abs(v - 0.5f) <= halfH) hit++;
                         }
                     px[y * size + x] = new Color32(255, 255, 255, (byte)(hit * 255 / 16));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            Sprite s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            s.hideFlags = HideFlags.HideAndDontSave;
+            return s;
+        }
+
+        private static Sprite MakeRing(int size, float innerNorm, float outerNorm)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var px = new Color32[size * size];
+            float half = size * 0.5f;
+            float rIn = innerNorm * half;
+            float rOut = outerNorm * half;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) - half;
+                    float dy = (y + 0.5f) - half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float aIn = Mathf.Clamp01((r - rIn) + 0.5f);
+                    float aOut = Mathf.Clamp01((rOut - r) + 0.5f);
+                    float a = Mathf.Min(aIn, aOut);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
                 }
             }
             tex.SetPixels32(px);

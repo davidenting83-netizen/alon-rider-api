@@ -10,6 +10,7 @@
         "Unity.RenderPipelines.Universal.Editor",
         "Unity.RenderPipelines.Core.Runtime",
         "AlonRider.Rider",
+        "AlonRider.Audio",
         "AlonRider.Game",
         "AlonRider.UI",
         "Unity.TextMeshPro",

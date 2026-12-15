@@ -2,7 +2,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
+using AlonRider.Core;
 using AlonRider.Game;
+using AlonRider.Rider;
 
 namespace AlonRider.UI
 {
@@ -48,6 +50,20 @@ namespace AlonRider.UI
         private float _popupAlpha = -1f;
         private StatusTone _popupTone = (StatusTone)255;
         private int _lastLayoutW = -1, _lastLayoutH = -1;
+
+        // Backflip rotation meter (Part 6)
+        private readonly RectTransform _flipMeterGroup;
+        private readonly Image _flipSafeZone;
+        private readonly Image _flipProgress;
+        private readonly RectTransform _flipDotPivot;
+        private readonly CachedLabel _flipCenterLabel;
+        private readonly TextBuffer _flipScratch = new TextBuffer(24);
+        private bool _flipMeterVisible;
+        private float _flipTolShown = -1f;
+        private float _flipProgressShown = -1f;
+        private int _flipDegShown = int.MinValue;
+        private bool _flipTooLowShown;
+        private bool _flipInZoneShown;
 
         public Rect PauseRectUnits { get; private set; }
 
@@ -121,7 +137,44 @@ namespace AlonRider.UI
             _pauseButton.Label.Text.text = "II";
             _pauseButton.Background.color = new Color(0.04f, 0.12f, 0.2f, 0.62f);
 
+            // ---- Backflip rotation meter (ring/arc with green landing zone centered at 12 o'clock)
+            _flipMeterGroup = UiFactory.NewImage("FlipMeterBg", _root, UiSprites.Disc, new Color(0.02f, 0.08f, 0.14f, 0.52f), false, false).rectTransform;
+            Image track = UiFactory.NewImage("FlipTrack", _flipMeterGroup, UiSprites.Ring, UiTheme.FlipMeterTrack, false, false);
+            UiFactory.Stretch(track.rectTransform);
+
+            _flipSafeZone = UiFactory.NewImage("FlipSafeZone", _flipMeterGroup, UiSprites.Ring, UiTheme.FlipMeterSafeZone, false, false);
+            UiFactory.Stretch(_flipSafeZone.rectTransform);
+            _flipSafeZone.type = Image.Type.Filled;
+            _flipSafeZone.fillMethod = Image.FillMethod.Radial360;
+            _flipSafeZone.fillOrigin = (int)Image.Origin360.Top;
+            _flipSafeZone.fillClockwise = true;
+
+            _flipProgress = UiFactory.NewImage("FlipProgress", _flipMeterGroup, UiSprites.Ring, UiTheme.FlipMeterProgress, false, false);
+            UiFactory.Stretch(_flipProgress.rectTransform);
+            _flipProgress.type = Image.Type.Filled;
+            _flipProgress.fillMethod = Image.FillMethod.Radial360;
+            _flipProgress.fillOrigin = (int)Image.Origin360.Top;
+            _flipProgress.fillClockwise = true;
+            _flipProgress.fillAmount = 0f;
+
+            _flipDotPivot = UiFactory.NewRect("FlipDotPivot", _flipMeterGroup);
+            UiFactory.Stretch(_flipDotPivot);
+            Image dot = UiFactory.NewImage("FlipDot", _flipDotPivot, UiSprites.Disc, UiTheme.Text, false, false);
+            dot.rectTransform.anchorMin = new Vector2(0.5f, 1f);
+            dot.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            dot.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            dot.rectTransform.anchoredPosition = new Vector2(0f, -8f);
+            dot.rectTransform.sizeDelta = new Vector2(10f, 10f);
+
+            _flipCenterLabel = UiFactory.NewLabel("FlipLabel", _flipMeterGroup, 14f, UiTheme.Text, TextAlignmentOptions.Center, true, true, true);
+            UiFactory.Stretch(_flipCenterLabel.Text.rectTransform);
+            _flipCenterLabel.Text.rectTransform.offsetMin = new Vector2(10f, 10f);
+            _flipCenterLabel.Text.rectTransform.offsetMax = new Vector2(-10f, -10f);
+            UiFactory.AutoSize(_flipCenterLabel, 9f, 14f);
+
             PlaceAll(UiLayout.Hud(640f, 360f));      // a first guess; Layout() runs with the real size before the first frame
+            UiFactory.PlaceTopLeft(_flipMeterGroup, new Rect(640f * 0.5f - 46f, 114f, 92f, 92f));
+            _flipMeterGroup.gameObject.SetActive(false);
             _popup.SetActive(false); _status.SetActive(false); _tipChip.gameObject.SetActive(false);
             _root.gameObject.SetActive(false);
         }
@@ -145,6 +198,7 @@ namespace AlonRider.UI
             HudRects r = UiLayout.Hud(safeW, safeH);
             PauseRectUnits = r.pause;
             PlaceAll(r);
+            UiFactory.PlaceTopLeft(_flipMeterGroup, new Rect(safeW * 0.5f - 46f, 114f, 92f, 92f));
         }
 
         private void PlaceAll(HudRects r)
@@ -188,6 +242,7 @@ namespace AlonRider.UI
 
             if (score) RefreshScore(); else RefreshChill();
             RefreshMessages();
+            RefreshFlipMeter();
         }
 
         private void RefreshChill()
@@ -269,6 +324,94 @@ namespace AlonRider.UI
             bool tip = _gm.TipLine != Str.None && _gm.State == GameState.Playing;
             if (tip != _tipShown) { _tipShown = tip; _tipChip.gameObject.SetActive(tip); }
             if (tip) _tip.Set(_gm.TipLine);
+        }
+
+        private void RefreshFlipMeter()
+        {
+            RiderController rc = _gm.Rider;
+            bool show = _gm.State == GameState.Playing && rc != null && rc.IsReady;
+            RiderState s = default;
+            if (show)
+            {
+                s = rc.State;
+                show = s.fall == RiderFallState.Ok && s.air && s.big && (s.flipActive || s.flipAvail || s.flipTooLow);
+            }
+
+            if (show != _flipMeterVisible)
+            {
+                _flipMeterVisible = show;
+                _flipMeterGroup.gameObject.SetActive(show);
+                _flipProgressShown = -1f;
+                _flipDegShown = int.MinValue;
+            }
+            if (!show) return;
+
+            RiderConfig cfg = rc.Config;
+            float tolDeg = _gm.Settings.assist
+                ? (cfg != null ? cfg.flipCleanPitchAssistDeg : 35f)
+                : (cfg != null ? cfg.flipCleanPitchStrictDeg : 25f);
+            if (!Mathf.Approximately(tolDeg, _flipTolShown))
+            {
+                _flipTolShown = tolDeg;
+                _flipSafeZone.fillAmount = Mathf.Clamp01((tolDeg * 2f) / 360f);
+                _flipSafeZone.rectTransform.localEulerAngles = new Vector3(0f, 0f, tolDeg);
+            }
+
+            if (s.flipActive)
+            {
+                float totalDeg = s.flipAngle * Mathf.Rad2Deg;
+                float wrapDeg = Mathf.Repeat(totalDeg, 360f);
+                float fill = Mathf.Round((wrapDeg / 360f) * 180f) / 180f;
+                float errFromUpright = wrapDeg <= 180f ? wrapDeg : 360f - wrapDeg;
+                bool inZone = s.flipAngle >= Mathf.PI && errFromUpright <= tolDeg;
+
+                if (!Mathf.Approximately(fill, _flipProgressShown) || inZone != _flipInZoneShown || _flipTooLowShown)
+                {
+                    _flipProgressShown = fill;
+                    _flipInZoneShown = inZone;
+                    _flipTooLowShown = false;
+                    _flipProgress.fillAmount = fill;
+                    _flipProgress.color = inZone ? UiTheme.FlipMeterSafeZone : UiTheme.FlipMeterProgress;
+                    _flipDotPivot.localEulerAngles = new Vector3(0f, 0f, -wrapDeg);
+                }
+
+                int degInt = Mathf.RoundToInt(totalDeg);
+                if (degInt != _flipDegShown)
+                {
+                    _flipDegShown = degInt;
+                    _flipScratch.Clear().Append(degInt).Append('\u00B0');
+                    _flipCenterLabel.Set(_flipScratch);
+                    _flipCenterLabel.SetColor(inZone ? UiTheme.FlipMeterSafeZone : UiTheme.Text);
+                }
+            }
+            else if (s.flipTooLow)
+            {
+                if (!_flipTooLowShown || !Mathf.Approximately(0f, _flipProgressShown))
+                {
+                    _flipTooLowShown = true;
+                    _flipProgressShown = 0f;
+                    _flipProgress.fillAmount = 1f;
+                    _flipProgress.color = UiTheme.FlipMeterTooLow;
+                    _flipDotPivot.localEulerAngles = Vector3.zero;
+                    _flipCenterLabel.Set(Str.FlipTooLow);
+                    _flipCenterLabel.SetColor(UiTheme.Bad);
+                    _flipDegShown = int.MinValue;
+                }
+            }
+            else
+            {
+                if (_flipTooLowShown || !Mathf.Approximately(0f, _flipProgressShown) || _flipDegShown != -1)
+                {
+                    _flipTooLowShown = false;
+                    _flipProgressShown = 0f;
+                    _flipDegShown = -1;
+                    _flipProgress.fillAmount = 0f;
+                    _flipProgress.color = UiTheme.FlipMeterProgress;
+                    _flipDotPivot.localEulerAngles = Vector3.zero;
+                    _flipCenterLabel.Set(Str.PadFlip);
+                    _flipCenterLabel.SetColor(UiTheme.Accent);
+                }
+            }
         }
     }
 }

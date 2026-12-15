@@ -62,10 +62,57 @@ namespace AlonRider.Rider
             return (s.fall == RiderFallState.Slam || s.fall == RiderFallState.Foam) ? c.holdTimeHard : c.holdTime;
         }
 
-        /// <summary>True while the game should be in big-air slow motion (prototype loop()).</summary>
+        /// <summary>True while the game should be in big-air slow motion (prototype loop() + Part 6 backflip).</summary>
         public static bool WantsSlowMotion(in RiderState s, in RiderRules rules, RiderConfig c)
         {
-            return rules.play && s.air && s.big && s.airT > c.slowMoMinAirT && s.vy > c.slowMoMaxFallVy;
+            if (!rules.play || !s.air || !s.big || s.fall != RiderFallState.Ok) return false;
+            if (s.flipActive) return true;
+            return s.airT > c.slowMoMinAirT && s.vy > c.slowMoMaxFallVy;
+        }
+
+        /// <summary>World quaternion combining yaw heading (around Y) and rider-local backflip pitch (around -X) with zero gimbal lock.</summary>
+        public static quaternion BoardWorldQuaternion(float yawRad, float flipAngleRad)
+        {
+            return math.mul(quaternion.RotateY(yawRad), quaternion.AxisAngle(new float3(1f, 0f, 0f), -flipAngleRad));
+        }
+
+        /// <summary>
+        /// Part 6 airtime check: computes remaining time T = (vy + sqrt(vy^2 + 2*GA*(y - landingY))) / GA using OceanSurface.
+        /// </summary>
+        public static float ComputeRemainingAirTime(in RiderState s, in RiderWaveContext wave, RiderConfig c)
+        {
+            if (!s.air) return 0f;
+            float ga = c.gravity * c.airGravityScale;
+            float T = math.max(0.15f, (s.vy + math.sqrt(math.max(0f, s.vy * s.vy))) / ga);
+            for (int i = 0; i < 3; i++)
+            {
+                float px = s.x + s.u * T;
+                float pz = s.z + (s.w + wave.speed) * T;
+                float3 n;
+                float ly = OceanSurface.GetSurface(wave.frame, px, pz, out n);
+                float disc = s.vy * s.vy + 2f * ga * (s.y - ly);
+                T = disc > 0f ? (s.vy + math.sqrt(disc)) / ga : math.max(0f, s.vy / ga);
+            }
+            return math.max(0f, T);
+        }
+
+        /// <summary>
+        /// Pitch error in degrees relative to the water surface normal using quaternion rider-up projection (gimbal-free across spins).
+        /// </summary>
+        public static float ComputeFlipPitchErrorDeg(float yawRad, float flipAngleRad, float3 surfaceNormal)
+        {
+            if (flipAngleRad < math.PI)
+                return math.degrees(TwoPi - flipAngleRad);
+
+            quaternion qBoard = BoardWorldQuaternion(yawRad, flipAngleRad);
+            float3 riderUp = math.mul(qBoard, new float3(0f, 1f, 0f));
+            float3 surfUp = math.normalizesafe(surfaceNormal, new float3(0f, 1f, 0f));
+            float3 flatFwd = new float3(math.sin(yawRad), 0f, math.cos(yawRad));
+            float3 surfRight = math.normalizesafe(math.cross(surfUp, flatFwd), new float3(1f, 0f, 0f));
+            float3 surfFwd = math.cross(surfRight, surfUp);
+            float upProj = math.dot(riderUp, surfUp);
+            float fwdProj = math.dot(riderUp, surfFwd);
+            return math.degrees(math.abs(math.atan2(fwdProj, upProj)));
         }
 
         /// <summary>Prototype reset(), done in place on the current wave. The caller must also move the peel line (WaveManager).</summary>
@@ -78,6 +125,8 @@ namespace AlonRider.Rider
             s.ride = 0f; s.lost = 0f; s.fall = RiderFallState.Ok; s.lean = 0f;
             s.air = false; s.big = false; s.vy = 0f; s.jumpBuf = 0f; s.jumpOK = false; s.snap = false;
             s.bt = 0f; s.tt = 0f; s.cut = 0f; s.side = 0; s.grabT = 0f; s.grabbing = false; s.tubeT = 0f;
+            s.flipActive = false; s.flipAngle = 0f; s.flipRateMult = 1f; s.flipAvail = false; s.flipTooLow = false;
+            s.flipRemTime = 0f; s.flipGrabbed = false; s.lastLandPitchErrDeg = 0f; s.lastLandDiskarsya = false;
             s.fade = 1f;
             s.sinceLaunchable = 99f;
             s.respawnDueSent = false;
@@ -89,12 +138,13 @@ namespace AlonRider.Rider
             if (ev != null) ev.Add(e);
         }
 
-        private static void EmitTrick(ref RiderState s, in RiderRules rules, RiderEventBuffer ev, string name, int points, TrickKind kind, float value, in RiderWaveContext wave)
+        private static void EmitTrick(ref RiderState s, in RiderRules rules, RiderEventBuffer ev, string name, int points, TrickKind kind, float value, in RiderWaveContext wave, int flags = 0, float spins = 0f, float pitchErrDeg = 0f)
         {
             // prototype trick(): only while playing and not fallen
             if (!rules.play || s.fall != RiderFallState.Ok) return;
             var e = new RiderEvent();
-            e.type = RiderEventType.Trick; e.time = s.time; e.text = name; e.a = points; e.b = (int)kind; e.f0 = value;
+            e.type = RiderEventType.Trick; e.time = s.time; e.text = name; e.a = points; e.b = (int)kind; e.c = flags;
+            e.f0 = value; e.f1 = spins; e.f2 = pitchErrDeg;
             e.scoreMultiplier = wave.scoreMultiplier;
             Emit(ev, e);
         }
@@ -181,7 +231,7 @@ namespace AlonRider.Rider
             s.up = up && s.fall == RiderFallState.Ok;
             s.down = down && s.fall == RiderFallState.Ok;
 
-            if (s.air) AirStep(ref s, dt, turnIn, input.stallGrab, wave, c, rules, ev);
+            if (s.air) AirStep(ref s, dt, turnIn, input.stallGrab, input.flipPressed, wave, c, rules, ev);
             else GroundStep(ref s, dt, turnIn, up, down, rel, wave, c, rules, ev);
 
             // ---- status
@@ -256,10 +306,10 @@ namespace AlonRider.Rider
             else s.sinceLaunchable += dt;
         }
 
-        private static void Lose(ref RiderState s, RiderFallState reason, RiderEventBuffer ev)
+        private static void Lose(ref RiderState s, RiderFallState reason, RiderEventBuffer ev, bool isDiskarsya = false)
         {
-            s.fall = reason; s.lost = 0f; s.tubeT = 0f;
-            var e = new RiderEvent(); e.type = RiderEventType.Wipeout; e.time = s.time; e.a = (int)reason;
+            s.fall = reason; s.lost = 0f; s.tubeT = 0f; s.lastLandDiskarsya = isDiskarsya;
+            var e = new RiderEvent(); e.type = RiderEventType.Wipeout; e.time = s.time; e.a = (int)reason; e.b = isDiskarsya ? 1 : 0;
             Emit(ev, e);
         }
 
@@ -387,6 +437,8 @@ namespace AlonRider.Rider
             float3 n;
             s.y = OceanSurface.GetSurface(wave.frame, s.x, s.z, out n);
             s.air = true; s.big = big; s.airT = 0f; s.spin = 0f; s.airFree = turnIn == 0f; s.jumpBuf = 0f; s.snap = false; s.grabT = 0f;
+            s.flipActive = false; s.flipAngle = 0f; s.flipRateMult = 1f; s.flipAvail = false; s.flipTooLow = false;
+            s.flipRemTime = 0f; s.flipGrabbed = false; s.lastLandDiskarsya = false; s.lastLandPitchErrDeg = 0f;
 
             var te = new RiderEvent(); te.type = RiderEventType.Takeoff; te.time = s.time; te.a = big ? 1 : 0; Emit(ev, te);
 
@@ -407,12 +459,13 @@ namespace AlonRider.Rider
                 T = (s.vy + math.sqrt(math.max(0f, s.vy * s.vy + 2f * ga * (s.y - ly)))) / ga;
             }
             s.w = (c.landTargetD - s.d) / T;
+            s.flipRemTime = T;
 
             EmitSpray(s, ev, SprayKind.Takeoff, new float3(s.x, s.y + 0.12f, s.z), new float3(s.u, 0f, s.w + wave.speed), 40f, 0f, 0f, false, 2.5f);
         }
 
         // ------------------------------------------------------------------ air
-        private static void AirStep(ref RiderState s, float dt, float turnIn, bool rawStall, in RiderWaveContext wave, RiderConfig c, in RiderRules rules, RiderEventBuffer ev)
+        private static void AirStep(ref RiderState s, float dt, float turnIn, bool rawStall, bool flipPressed, in RiderWaveContext wave, RiderConfig c, in RiderRules rules, RiderEventBuffer ev)
         {
             float ga = c.gravity * c.airGravityScale;
             s.airT += dt; s.vy -= ga * dt; s.y += s.vy * dt;
@@ -425,18 +478,110 @@ namespace AlonRider.Rider
             s.lean += (spinIn * c.airLeanFromSpin - s.lean) * math.min(1f, dt * c.airLeanRate);
             s.carry = 1f; s.x += s.u * dt; s.z += (s.w + wave.speed) * dt;
 
+            // ---- Part 6: remaining airtime T check & quaternion backflip integration
+            s.flipRemTime = s.big ? ComputeRemainingAirTime(in s, in wave, c) : 0f;
+            bool smallWaveBlocked = c.flipBlockSmallWaves && wave.hasWaveSize && wave.waveSize == 0;
+            float reqFlipT = TwoPi / math.max(1f, c.flipBaseRate) + c.flipMinSafetyMargin;
+            bool canStartFlip = rules.play && s.fall == RiderFallState.Ok && s.big && !s.flipActive && !smallWaveBlocked && s.flipRemTime >= reqFlipT;
+            s.flipAvail = canStartFlip;
+            s.flipTooLow = rules.play && s.fall == RiderFallState.Ok && s.big && !s.flipActive && !canStartFlip;
+
+            if (flipPressed && rules.play && s.fall == RiderFallState.Ok)
+            {
+                if (!s.flipActive && canStartFlip)
+                {
+                    s.flipActive = true;
+                    s.flipAngle = 0f;
+                    s.flipRateMult = 1f;
+                    s.flipGrabbed = s.grabbing;
+                    s.flipAvail = false;
+                    s.flipTooLow = false;
+                }
+                else if (s.flipActive)
+                {
+                    s.flipRateMult = math.min(c.flipMaxSpeedBoost, math.max(1f, s.flipRateMult) + c.flipBoostPerPress);
+                }
+            }
+
+            if (s.flipActive)
+            {
+                if (s.grabbing) s.flipGrabbed = true;
+                float rate = c.flipBaseRate * math.max(1f, s.flipRateMult);
+                if (rules.assist && s.flipRateMult <= 1.05f)
+                {
+                    float revFrac = (s.flipAngle % TwoPi) / TwoPi;
+                    if (s.flipAngle >= TwoPi && s.flipAngle < TwoPi + 0.60f)
+                        rate *= c.flipAssistUprightScale;
+                    else if (revFrac >= 0.75f)
+                        rate *= math.lerp(1f, c.flipAssistLast25Scale, (revFrac - 0.75f) / 0.25f);
+                }
+                s.flipAngle += rate * dt;
+            }
+
             float3 n;
             float sy = OceanSurface.GetSurface(wave.frame, s.x, s.z, out n);
             s.d = s.z - CrestAt(wave, s.x);
-            if (s.vy < 0f && s.y <= sy + 0.02f) { s.y = sy; Land(ref s, wave, c, rules, ev); }
+            if (s.vy < 0f && s.y <= sy + 0.02f) { s.y = sy; Land(ref s, wave, n, c, rules, ev); }
         }
 
-        private static void Land(ref RiderState s, in RiderWaveContext wave, RiderConfig c, in RiderRules rules, RiderEventBuffer ev)
+        private static void Land(ref RiderState s, in RiderWaveContext wave, float3 surfaceNormal, RiderConfig c, in RiderRules rules, RiderEventBuffer ev)
         {
             s.air = false;
             float err = Wrap(s.yaw - math.atan2(s.u, s.w)), a = math.abs(err);
             int n = math.abs(s.spin) > c.spinMinForTurn ? RoundJs(math.abs(s.spin) / TwoPi) : 0;
             bool gr = s.grabT > c.grabTrickMin;
+
+            if (s.flipActive)
+            {
+                bool flipGrab = s.flipGrabbed || gr;
+                float pitchErrDeg = ComputeFlipPitchErrorDeg(s.yaw, s.flipAngle, surfaceNormal);
+                s.lastLandPitchErrDeg = pitchErrDeg;
+                int flips = math.max(1, RoundJs(s.flipAngle / TwoPi));
+                float cleanPitchTol = rules.assist ? c.flipCleanPitchAssistDeg : c.flipCleanPitchStrictDeg;
+
+                LandQuality fq = (s.flipAngle < math.PI || pitchErrDeg > c.flipSketchyPitchDeg || a > c.slamYawError)
+                    ? LandQuality.Slam
+                    : ((pitchErrDeg > cleanPitchTol || a > c.sketchyYawError) ? LandQuality.Sketchy : LandQuality.Clean);
+
+                var fle = new RiderEvent();
+                fle.type = RiderEventType.Land; fle.time = s.time; fle.a = (int)fq; fle.b = 1;
+                fle.c = flipGrab ? 2 : 1;
+                fle.f0 = s.airT; fle.f1 = err; fle.f2 = n; fle.f3 = s.grabT; fle.f4 = pitchErrDeg;
+                fle.scoreMultiplier = wave.scoreMultiplier;
+                Emit(ev, fle);
+
+                float sprayCount = fq == LandQuality.Slam ? 175f : (fq == LandQuality.Clean ? 150f : 95f);
+                float sprayPow = fq == LandQuality.Slam ? 7.0f : (fq == LandQuality.Clean ? 5.8f : 3.6f);
+                EmitSpray(s, ev, SprayKind.Land, new float3(s.x, s.y + 0.12f, s.z), new float3(s.u, 0f, s.w + wave.speed), sprayCount, 0f, 0f, false, sprayPow);
+
+                s.flipActive = false; s.flipAngle = 0f; s.flipRateMult = 1f; s.flipAvail = false; s.flipTooLow = false; s.flipRemTime = 0f; s.flipGrabbed = false;
+                if (fq == LandQuality.Slam)
+                {
+                    Lose(ref s, RiderFallState.Slam, ev, true);
+                    s.grabT = 0f; s.grabbing = false;
+                    return;
+                }
+                if (fq == LandQuality.Sketchy)
+                {
+                    s.lastLandDiskarsya = false;
+                    s.u *= c.flipSketchySpeedPenalty; s.w *= c.flipSketchySpeedPenalty; s.yaw -= err * 0.6f;
+                    s.grabT = 0f; s.grabbing = false;
+                    return;
+                }
+
+                // CLEAN Backflip!
+                s.lastLandDiskarsya = false;
+                s.u += math.sin(s.yaw) * c.flipCleanSpeedBoost;
+                s.w += math.cos(s.yaw) * c.flipCleanSpeedBoost;
+                int fPts = c.flipBasePoints * flips + (flipGrab ? c.flipGrabBonusPoints : 0) + n * c.spinPoints;
+                int trickFlags = (flipGrab ? 1 : 0) | (n > 0 ? 2 : 0);
+                EmitTrick(ref s, rules, ev, flipGrab ? "GRAB BACKFLIP!" : "BACKFLIP!", fPts, TrickKind.Backflip, flips, wave, trickFlags, n, pitchErrDeg);
+                s.grabT = 0f; s.grabbing = false;
+                return;
+            }
+
+            s.flipAvail = false; s.flipTooLow = false; s.flipRemTime = 0f; s.flipGrabbed = false;
+            s.lastLandDiskarsya = false; s.lastLandPitchErrDeg = 0f;
 
             LandQuality q = a > c.slamYawError ? LandQuality.Slam : (a > c.sketchyYawError ? LandQuality.Sketchy : LandQuality.Clean);
             var le = new RiderEvent();

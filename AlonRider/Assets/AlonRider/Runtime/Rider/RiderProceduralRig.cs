@@ -164,7 +164,8 @@ namespace AlonRider.Rider
             float stumbleWeight,
             bool fallen,
             RiderPoseOverride poseOverride,
-            Transform deckTransform)
+            Transform deckTransform,
+            bool flipActive = false)
         {
             if (config == null || deckTransform == null) return;
 
@@ -173,9 +174,10 @@ namespace AlonRider.Rider
                            poseOverride != RiderPoseOverride.LeashPull;
 
             // ---- 1. Foot IK locked onto board foot sockets (Regular vs Goofy)
+            float airFootW = flipActive ? Mathf.Max(0.95f, config.footIkWeightAir) : config.footIkWeightAir;
             float targetFootW = fallen ? config.footIkWeightBail
                 : (!onBoard ? 0f
-                : (airborne ? config.footIkWeightAir : config.footIkWeightGrounded));
+                : (airborne ? airFootW : config.footIkWeightGrounded));
 
             if (poseOverride == RiderPoseOverride.PronePaddle || poseOverride == RiderPoseOverride.MountProne) targetFootW = 0f;
             if (_footWeightOverride.HasValue) targetFootW = _footWeightOverride.Value;
@@ -221,17 +223,25 @@ namespace AlonRider.Rider
             }
             SetConstraintWeight(spineTwist, _spineWeight);
 
-            // ---- 3. Head / Eyes Look-At ahead of travel direction
-            float targetHeadW = fallen ? 0f : config.headLookWeight;
+            // ---- 3. Head / Eyes Look-At ahead of travel direction (or deck-space up/forward during backflip)
+            float targetHeadW = fallen ? 0f : (flipActive ? config.headLookWeight * 0.45f : config.headLookWeight);
             _headWeight = MoveWeight(_headWeight, targetHeadW, 8f, dt);
             if (headLookTarget != null && characterRoot != null)
             {
-                Vector3 fwdXZ = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
-                Vector3 turnLook = deckTransform.right * (lean * 2.4f);
-                Vector3 headOrigin = characterRoot.position + characterRoot.up * 1.45f;
-                Vector3 aimPos = headOrigin + fwdXZ * config.headLookAheadDistance + turnLook;
-                if (airborne) aimPos.y -= 1.2f; // glance toward landing face
-                headLookTarget.position = aimPos;
+                if (flipActive)
+                {
+                    Vector3 headOrigin = deckTransform.position + deckTransform.up * 1.35f;
+                    headLookTarget.position = headOrigin + deckTransform.forward * (config.headLookAheadDistance * 0.5f) - deckTransform.up * 0.6f;
+                }
+                else
+                {
+                    Vector3 fwdXZ = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+                    Vector3 turnLook = deckTransform.right * (lean * 2.4f);
+                    Vector3 headOrigin = characterRoot.position + characterRoot.up * 1.45f;
+                    Vector3 aimPos = headOrigin + fwdXZ * config.headLookAheadDistance + turnLook;
+                    if (airborne) aimPos.y -= 1.2f; // glance toward landing face
+                    headLookTarget.position = aimPos;
+                }
             }
             SetConstraintWeight(headAim, _headWeight);
             SetConstraintWeight(eyeAim, _headWeight);
@@ -271,8 +281,8 @@ namespace AlonRider.Rider
 
             Vector3 wantLeftWS = deckTransform.TransformPoint(_goofy ? trailLocal : leadLocal);
             Vector3 wantRightWS = deckTransform.TransformPoint(_goofy ? leadLocal : trailLocal);
-            float targetLW = config.handBalanceWeight;
-            float targetRW = config.handBalanceWeight;
+            float targetLW = flipActive ? 0.35f : config.handBalanceWeight;
+            float targetRW = flipActive ? 0.35f : config.handBalanceWeight;
 
             // Tube trailing hand drag against wave wall (inside turn / crest side = +X in regular, -X in goofy)
             if (tubeWeight > 0.02f && !fallen && onBoard)

@@ -63,8 +63,9 @@ namespace AlonRider.Rider
         [SerializeField] private bool useKeyboardAndGamepad = true;
 
         private InputActionMap _map;
-        private InputAction _left, _right, _steer, _pump, _stall, _jump;
+        private InputAction _left, _right, _steer, _pump, _stall, _jump, _flip;
         private bool _jumpLatch;
+        private bool _flipLatch;
         private float _smoothed;
         private float _velocity;
         private bool _wasDigital;
@@ -116,12 +117,17 @@ namespace AlonRider.Rider
             _jump = _map.AddAction("Talon", InputActionType.Button);
             _jump.AddBinding("<Keyboard>/space");
             _jump.AddBinding("<Gamepad>/buttonSouth");
+
+            _flip = _map.AddAction("Flip", InputActionType.Button);
+            _flip.AddBinding("<Keyboard>/f");
+            _flip.AddBinding("<Gamepad>/buttonNorth");
         }
 
         private void OnEnable()
         {
             if (_map == null) BuildActions();
             _jump.performed += OnJumpPerformed;
+            _flip.performed += OnFlipPerformed;
             if (useKeyboardAndGamepad) _map.Enable();
         }
 
@@ -129,6 +135,7 @@ namespace AlonRider.Rider
         {
             if (_map == null) return;
             _jump.performed -= OnJumpPerformed;
+            _flip.performed -= OnFlipPerformed;
             _map.Disable();
         }
 
@@ -142,9 +149,15 @@ namespace AlonRider.Rider
             _jumpLatch = true;
         }
 
+        private void OnFlipPerformed(InputAction.CallbackContext ctx)
+        {
+            _flipLatch = true;
+        }
+
         public void Clear()
         {
             _jumpLatch = false;
+            _flipLatch = false;
             _smoothed = 0f;
             _velocity = 0f;
             _wasDigital = false;
@@ -168,6 +181,10 @@ namespace AlonRider.Rider
             bool jump = _jumpLatch;
             _jumpLatch = false;
             if (touch != null && touch.ConsumeJump()) jump = true;
+
+            bool flip = _flipLatch;
+            _flipLatch = false;
+            if (touch != null && touch.ConsumeFlip()) flip = true;
 
             if (useKeyboardAndGamepad && _map != null && _map.enabled)
             {
@@ -202,6 +219,7 @@ namespace AlonRider.Rider
             r.pump = pump;
             r.stallGrab = stall;
             r.jumpPressed = jump;
+            r.flipPressed = flip;
             _last = r;
             return r;
         }

@@ -28,8 +28,8 @@ namespace AlonRider.Game
         public bool useWaveMultiplier = true;
         [Tooltip("NEW: add the two wave-size Hamon (air on a Medium or bigger wave, air on a Large wave). Off = the prototype's six goals.")]
         public bool waveSizeGoals = true;
-        [Tooltip("NEW, for later: add the Backflip Hamon. Leave off until FLIP exists, otherwise the round can never be finished.")]
-        public bool backflipGoal = false;
+        [Tooltip("Add the Backflip Hamon (Part 6).")]
+        public bool backflipGoal = true;
 
         /// <summary>Clamps values so a bad inspector entry cannot break the game.</summary>
         public void Sanitize()

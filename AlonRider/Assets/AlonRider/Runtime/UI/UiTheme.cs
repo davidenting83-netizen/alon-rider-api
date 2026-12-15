@@ -22,6 +22,14 @@ namespace AlonRider.UI
         public static readonly Color PadIdle = new Color(1f, 1f, 1f, 0.26f);
         public static readonly Color PadHeld = new Color(1f, 0.85f, 0.30f, 0.80f);
         public static readonly Color PadTalon = new Color(0.55f, 0.92f, 1f, 0.30f);
+        public static readonly Color PadFlipReady = new Color(0.22f, 0.88f, 0.96f, 0.62f);
+        public static readonly Color PadFlipActive = new Color(1f, 0.82f, 0.24f, 0.88f);
+        public static readonly Color PadFlipDisabled = new Color(0.92f, 0.24f, 0.22f, 0.78f);
+
+        public static readonly Color FlipMeterTrack = new Color(0.05f, 0.12f, 0.19f, 0.72f);
+        public static readonly Color FlipMeterSafeZone = new Color(0.32f, 0.96f, 0.56f, 0.90f);
+        public static readonly Color FlipMeterProgress = new Color(1f, 0.86f, 0.28f, 0.96f);
+        public static readonly Color FlipMeterTooLow = new Color(0.95f, 0.30f, 0.28f, 0.92f);
 
         public static Color ToneColor(AlonRider.Game.StatusTone tone)
         {

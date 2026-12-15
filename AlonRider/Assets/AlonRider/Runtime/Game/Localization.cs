@@ -121,7 +121,15 @@ namespace AlonRider.Game
         RecoveryPaddleHint,
         RecoveryAutoPaddleHint,
         RecoveryCaughtWave,
-        RecoveryPopUp
+        RecoveryPopUp,
+
+        // ---- Part 6 backflip & landing risk
+        FlipTooLow,
+        PopupBackflip,
+        PopupGrabBackflip,
+        PopupSketchyFlip,
+        FallDiskarsya,
+        FlipBoostHint
     }
 
     /// <summary>
@@ -276,6 +284,14 @@ namespace AlonRider.Game
             t[(int)Str.RecoveryAutoPaddleHint] = "Sagwan (Auto-paddle)";
             t[(int)Str.RecoveryCaughtWave] = "Huli mo!";
             t[(int)Str.RecoveryPopUp] = "Tayo!";
+
+            // Part 6 backflip & landing risk
+            t[(int)Str.FlipTooLow] = "Mababa pa!";
+            t[(int)Str.PopupBackflip] = "BACKFLIP!";
+            t[(int)Str.PopupGrabBackflip] = "GRAB BACKFLIP!";
+            t[(int)Str.PopupSketchyFlip] = "Muntik na!";
+            t[(int)Str.FallDiskarsya] = "Diskarsya! Mali ang lapag";
+            t[(int)Str.FlipBoostHint] = "Pindutin uli = mas mabilis";
             return t;
         }
 

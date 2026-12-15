@@ -85,6 +85,11 @@ namespace AlonRider.Game
                 case TrickKind.Tube:
                     b.Append(Loc.Get(Str.TrickTube)).Append(' ').AppendFixed1(tubeSeconds).Append('s');
                     break;
+                case TrickKind.Backflip:
+                    if (spins > 0) b.Append(spins * 360).Append(' ');
+                    if (tubeSeconds >= 1.5f) b.Append((int)(tubeSeconds + 0.5f)).Append("x ");
+                    b.Append(Loc.Get(grab ? Str.PopupGrabBackflip : Str.PopupBackflip));
+                    break;
             }
         }
 

@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using AlonRider.Audio;
 using AlonRider.Core;
 using AlonRider.Ocean;
 using AlonRider.Rider;
@@ -29,6 +30,7 @@ namespace AlonRider.Game
         [SerializeField] private RiderSlowMotion slowMotion;
         [SerializeField] private WaveManager waves;
         [SerializeField] private RecoveryController recovery;
+        [SerializeField] private RiderFlipAudio flipAudio;
 
         private readonly GameStateMachine _sm = new GameStateMachine();
         private ScoreSystem _score;
@@ -40,6 +42,9 @@ namespace AlonRider.Game
         private bool _newBest;
         private bool _suppressRespawn;
         private bool _lastLandGrab;
+        private bool _wasFlipActive;
+        private float _lastFlipRateMult = 1f;
+        private bool _lastWipeWasDiskarsya;
 
         // popup (one slot, higher priority is not replaced by a lower one while it is showing)
         private float _popupTimer;
@@ -127,6 +132,8 @@ namespace AlonRider.Game
             if (waves == null) waves = Find<WaveManager>();
             if (recovery == null) recovery = Find<RecoveryController>();
             if (recovery != null) recovery.MarkDrivenByGameManager();
+            if (flipAudio == null) flipAudio = Find<RiderFlipAudio>();
+            if (flipAudio == null) flipAudio = gameObject.AddComponent<RiderFlipAudio>();
 
             PopupText = new TextBuffer(96);
             GoalText = new TextBuffer(96);
@@ -190,7 +197,7 @@ namespace AlonRider.Game
                     rider.OnTubeStart += OnRiderTubeStart;
                     rider.OnTubeTime += OnRiderTubeTime;
                     rider.OnLandDetailed += OnRiderLand;
-                    rider.OnWipeout += OnRiderWipeout;
+                    rider.OnWipeoutDetailed += OnRiderWipeoutDetailed;
                     rider.OnRespawn += OnRiderRespawn;
                     rider.OnRespawnDue += OnRiderRespawnDue;
                     rider.OnTakeoff += OnRiderTakeoff;
@@ -201,7 +208,7 @@ namespace AlonRider.Game
                     rider.OnTubeStart -= OnRiderTubeStart;
                     rider.OnTubeTime -= OnRiderTubeTime;
                     rider.OnLandDetailed -= OnRiderLand;
-                    rider.OnWipeout -= OnRiderWipeout;
+                    rider.OnWipeoutDetailed -= OnRiderWipeoutDetailed;
                     rider.OnRespawn -= OnRiderRespawn;
                     rider.OnRespawnDue -= OnRiderRespawnDue;
                     rider.OnTakeoff -= OnRiderTakeoff;
@@ -238,7 +245,20 @@ namespace AlonRider.Game
         {
             if (_sm.State != GameState.Playing || rider == null || !rider.IsReady) return;
             RiderState s = rider.State;                       // struct copy: read once
-            if (s.fall != RiderFallState.Ok) return;          // prototype step(): the lines below only run while riding
+            if (s.fall != RiderFallState.Ok)
+            {
+                _wasFlipActive = false;
+                _lastFlipRateMult = 1f;
+                return;          // prototype step(): the lines below only run while riding
+            }
+
+            if (s.flipActive && (!_wasFlipActive || s.flipRateMult > _lastFlipRateMult + 0.05f))
+            {
+                if (flipAudio != null) flipAudio.PlayWhoosh(s.flipRateMult);
+            }
+            _wasFlipActive = s.flipActive;
+            _lastFlipRateMult = s.flipRateMult;
+
             float dt = Time.fixedDeltaTime;
             _rideSeconds += dt;
             if (_mode == GameMode.Score) _score.Tick(dt, s.air);
@@ -261,6 +281,7 @@ namespace AlonRider.Game
                     }
                 }
                 RiderState s = rider.State;
+                UpdateFlipPadAndDeniedInput(in s);
                 UpdateStatus(in s);
                 bool catchOrUp = recovery != null && recovery.IsRecovering && recovery.Phase >= RecoveryPhase.Catch;
                 _popupShown = _popupTimer > 0f && (s.fall == RiderFallState.Ok || catchOrUp);
@@ -269,10 +290,45 @@ namespace AlonRider.Game
             }
             else
             {
+                if (touch != null) touch.SetFlipPadState(false, false, false);
                 StatusLine = Str.None;
                 _popupShown = false;
                 _save.Tick(Time.unscaledTimeAsDouble, true);
             }
+        }
+
+        private void UpdateFlipPadAndDeniedInput(in RiderState s)
+        {
+            bool playing = _sm.State == GameState.Playing;
+            bool showFlip = playing && s.fall == RiderFallState.Ok && s.air && s.big;
+            if (touch != null)
+            {
+                touch.SetFlipPadState(showFlip, s.flipAvail, s.flipActive);
+                if (touch.ConsumeFlipTooLowTap() && showFlip)
+                {
+                    ShowFlipTooLowFeedback();
+                    return;
+                }
+            }
+
+            if (showFlip && s.flipTooLow)
+            {
+                Keyboard kb = Keyboard.current;
+                if (kb != null && kb.fKey.wasPressedThisFrame)
+                    ShowFlipTooLowFeedback();
+            }
+        }
+
+        private void ShowFlipTooLowFeedback()
+        {
+            TextBuffer b = BeginPopup(2, StatusTone.Bad);
+            if (b != null)
+            {
+                b.Append(Loc.Get(Str.FlipTooLow));
+                PopupVersion++;
+            }
+            if (flipAudio != null) flipAudio.PlayDenied();
+            Haptics.Pulse(HapticKind.Tick);
         }
 
         private void UpdateStatus(in RiderState s)
@@ -310,20 +366,36 @@ namespace AlonRider.Game
                         tone = StatusTone.Good;
                         break;
                     default:
-                        StatusResult recFall = StatusResolver.Resolve(_mode, s.fall, false, false, 0f, 0f);
-                        line = recFall.text;
-                        tone = recFall.tone;
+                        if (_lastWipeWasDiskarsya)
+                        {
+                            line = Str.FallDiskarsya;
+                            tone = StatusTone.Bad;
+                        }
+                        else
+                        {
+                            StatusResult recFall = StatusResolver.Resolve(_mode, s.fall, false, false, 0f, 0f);
+                            line = recFall.text;
+                            tone = recFall.tone;
+                        }
                         break;
                 }
             }
             else
             {
-                StatusResult r = StatusResolver.Resolve(_mode, s.fall, s.air, RiderSim.CanLaunch(s, rider.Config), s.rel, s.d);
-                line = r.text;
-                tone = r.tone;
+                if (s.fall != RiderFallState.Ok && _lastWipeWasDiskarsya)
+                {
+                    line = Str.FallDiskarsya;
+                    tone = StatusTone.Bad;
+                }
+                else
+                {
+                    StatusResult r = StatusResolver.Resolve(_mode, s.fall, s.air, RiderSim.CanLaunch(s, rider.Config), s.rel, s.d);
+                    line = r.text;
+                    tone = r.tone;
 
-                // prototype order: fall message > popup > airborne (empty) > guidance. The popup has its own label, so the guidance just steps aside.
-                if (s.fall == RiderFallState.Ok && _popupTimer > 0f) line = Str.None;
+                    // prototype order: fall message > popup > airborne (empty) > guidance. The popup has its own label, so the guidance just steps aside.
+                    if (s.fall == RiderFallState.Ok && _popupTimer > 0f) line = Str.None;
+                }
             }
 
             if (line != _lastStatus)
@@ -395,11 +467,15 @@ namespace AlonRider.Game
             _bestAtRunStart = _score.Best;
             _newBest = false;
             _rideSeconds = 0f;
+            _wasFlipActive = false;
+            _lastFlipRateMult = 1f;
+            _lastWipeWasDiskarsya = false;
             ClearPopup();
             _lastStatus = Str.None;
             _lastHintTime = -1000f;
             _goalBuiltVersion = -1;
 
+            if (touch != null) touch.SetFlipPadState(false, false, false);
             if (recovery != null) recovery.CancelRecoveryImmediate();
 
             if (rider != null)
@@ -456,6 +532,10 @@ namespace AlonRider.Game
         private void EnterDemo()
         {
             if (recovery != null) recovery.CancelRecoveryImmediate();
+            if (touch != null) touch.SetFlipPadState(false, false, false);
+            _wasFlipActive = false;
+            _lastFlipRateMult = 1f;
+            _lastWipeWasDiskarsya = false;
             if (rider == null) return;
             ClearPopup();
             _suppressRespawn = true;
@@ -580,20 +660,23 @@ namespace AlonRider.Game
         {
             if (!Playing) return;
             var kind = (TrickKind)e.b;
-            int spins = kind == TrickKind.Air ? Mathf.Max(0, (int)(e.f0 + 0.5f)) : 0;
+            bool isBackflip = kind == TrickKind.Backflip;
+            int spins = isBackflip ? Mathf.Max(0, Mathf.RoundToInt(e.f1)) : (kind == TrickKind.Air ? Mathf.Max(0, (int)(e.f0 + 0.5f)) : 0);
+            bool grab = isBackflip ? ((e.c & 1) != 0 || _lastLandGrab) : (kind == TrickKind.Air && _lastLandGrab);
 
             int points = 0, mult = 1;
             if (_mode == GameMode.Score)
             {
                 points = _score.Trick(e.a, e.scoreMultiplier);
                 mult = _score.Multiplier;
+                if (isBackflip) _score.LandedBackflip();
             }
 
             // Chill: the name still pops up, nothing is counted
-            TextBuffer b = BeginPopup(1, StatusTone.Normal);
+            TextBuffer b = BeginPopup(isBackflip ? 2 : 1, isBackflip ? StatusTone.Good : StatusTone.Normal);
             if (b != null)
             {
-                HudText.AppendTrickName(b, kind, spins, kind == TrickKind.Air && _lastLandGrab, e.f0);
+                HudText.AppendTrickName(b, kind, spins, grab, e.f0);
                 if (_mode == GameMode.Score)
                 {
                     b.Append(" +").AppendGrouped(points);
@@ -602,12 +685,14 @@ namespace AlonRider.Game
                 PopupVersion++;
             }
 
+            if (isBackflip && flipAudio != null) flipAudio.PlayCleanSlap();
+
             Str id = TrickStr(kind);
             // the prototype's "spin" clip belongs to a spinning air only; a plain air has no clip yet
             VoiceCue cue = MakeCue(id);
-            if (kind == TrickKind.Air && spins == 0) cue.key = null;
+            if ((kind == TrickKind.Air && spins == 0) || isBackflip) cue.key = null;
             RaiseVoice(cue);
-            Haptics.Pulse(kind == TrickKind.Air ? HapticKind.Medium : HapticKind.Light);
+            Haptics.Pulse(isBackflip ? HapticKind.Heavy : (kind == TrickKind.Air ? HapticKind.Medium : HapticKind.Light));
         }
 
         private static Str TrickStr(TrickKind kind)
@@ -620,6 +705,7 @@ namespace AlonRider.Game
                 case TrickKind.Cutback: return Str.TrickCutback;
                 case TrickKind.MiniGrab: return Str.TrickMiniGrab;
                 case TrickKind.Air: return Str.TrickAir;
+                case TrickKind.Backflip: return Str.TrickBackflip;
                 default: return Str.TrickTube;
             }
         }
@@ -648,8 +734,9 @@ namespace AlonRider.Game
         {
             if (!Playing) return;
             var quality = (LandQuality)e.a;
-            bool grab = rider.Config != null && e.f3 > rider.Config.grabTrickMin;
-            _lastLandGrab = grab;     // the Air trick event of this same step follows and needs it for its name
+            bool isFlipLand = e.c > 0;
+            bool grab = (e.c == 2) || (rider.Config != null && e.f3 > rider.Config.grabTrickMin);
+            _lastLandGrab = grab;     // the Air / Backflip trick event of this same step follows and needs it for its name
 
             if (quality == LandQuality.Clean)
             {
@@ -659,9 +746,23 @@ namespace AlonRider.Game
             }
             else if (quality == LandQuality.Sketchy)
             {
-                TextBuffer b = BeginPopup(3, StatusTone.Bad);
-                if (b != null) { b.Append(Loc.Get(Str.PopupSketchy)); PopupVersion++; }
-                Say(Str.PopupSketchy);
+                if (isFlipLand)
+                {
+                    if (_mode == GameMode.Score)
+                    {
+                        float keep = rider.Config != null ? rider.Config.flipSketchyChainKeep : 0.5f;
+                        _score.ReduceChain(keep);
+                    }
+                    if (flipAudio != null) flipAudio.PlaySketchyScrape();
+                    TextBuffer b = BeginPopup(3, StatusTone.Bad);
+                    if (b != null) { b.Append(Loc.Get(Str.PopupSketchyFlip)); PopupVersion++; }
+                }
+                else
+                {
+                    TextBuffer b = BeginPopup(3, StatusTone.Bad);
+                    if (b != null) { b.Append(Loc.Get(Str.PopupSketchy)); PopupVersion++; }
+                    Say(Str.PopupSketchy);
+                }
                 Haptics.Pulse(HapticKind.Medium);
             }
         }
@@ -677,20 +778,34 @@ namespace AlonRider.Game
             return 0;
         }
 
-        private void OnRiderWipeout(RiderFallState fall)
+        private void OnRiderWipeoutDetailed(RiderFallState fall, bool isDiskarsya)
         {
             if (!Playing) return;
+            _lastWipeWasDiskarsya = isDiskarsya;
+            _wasFlipActive = false;
+            _lastFlipRateMult = 1f;
+            if (touch != null) touch.SetFlipPadState(false, false, false);
+
             if (_mode == GameMode.Score) _score.Wipeout();
             _sm.TryGo(GameState.Recovering);
             ClearPopup();
 
-            StatusResult r = StatusResolver.Resolve(_mode, fall, false, false, 0f, 0f);
-            if (r.text != Str.None) Say(r.text);
+            if (isDiskarsya)
+            {
+                if (flipAudio != null) flipAudio.PlayDiskarsyaCrash();
+                Say(Str.FallDiskarsya);
+            }
+            else
+            {
+                StatusResult r = StatusResolver.Resolve(_mode, fall, false, false, 0f, 0f);
+                if (r.text != Str.None) Say(r.text);
+            }
+
             Haptics.Pulse(HapticKind.Heavy);
             FlushSave();
 
             if (recovery != null && recovery.enabled)
-                recovery.BeginRecovery(fall, _mode == GameMode.Score && _score.IsOutOfLives);
+                recovery.BeginRecovery(fall, _mode == GameMode.Score && _score.IsOutOfLives, isDiskarsya);
         }
 
         private void OnRiderRespawnDue()
@@ -721,12 +836,14 @@ namespace AlonRider.Game
 
         private void OnRecoveryComplete()
         {
+            _lastWipeWasDiskarsya = false;
             if (_sm.State == GameState.Recovering)
                 _sm.TryGo(GameState.Playing);
         }
 
         private void OnRiderRespawn()
         {
+            _lastWipeWasDiskarsya = false;
             if (_suppressRespawn) return;
             if (_sm.State == GameState.Recovering)
             {

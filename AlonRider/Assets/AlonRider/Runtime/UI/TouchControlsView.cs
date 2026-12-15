@@ -22,6 +22,12 @@ namespace AlonRider.UI
         private readonly Image[] _arrows = new Image[2];
         private readonly CachedLabel[] _labels = new CachedLabel[5];
         private readonly bool[] _heldShown = new bool[5];
+        private readonly Image _flipPad;
+        private readonly CachedLabel _flipLabel;
+        private bool _flipVisibleShown;
+        private bool _flipEnabledShown;
+        private bool _flipActiveShown;
+        private bool _flipHeldShown;
         private int _layoutVersion = -1;
         private float _scale = -1f;
         private bool _visible = true;
@@ -61,6 +67,17 @@ namespace AlonRider.UI
                     _labels[i] = l;
                 }
             }
+
+            _flipPad = UiFactory.NewImage("PadFlip", _root, UiSprites.RoundedRect, UiTheme.PadFlipReady, true, false);
+            RectTransform frt = _flipPad.rectTransform;
+            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.zero; frt.pivot = Vector2.zero;
+            _flipLabel = UiFactory.NewLabel("Label", frt, 13f, UiTheme.Text, TextAlignmentOptions.Center, true, true);
+            UiFactory.Stretch(_flipLabel.Text.rectTransform);
+            _flipLabel.Text.rectTransform.offsetMin = new Vector2(3f, 3f);
+            _flipLabel.Text.rectTransform.offsetMax = new Vector2(-3f, -3f);
+            UiFactory.AutoSize(_flipLabel, 8.5f, 14f);
+            _flipLabel.Set(Str.PadFlip);
+            _flipPad.gameObject.SetActive(false);
         }
 
         public void SetVisible(bool visible)
@@ -89,6 +106,10 @@ namespace AlonRider.UI
                     rt.anchoredPosition = new Vector2(r.x / scale, r.y / scale);
                     rt.sizeDelta = new Vector2(r.width / scale, r.height / scale);
                 }
+                Rect fr = _touch.PadRect(TouchZone.Flip);
+                RectTransform frt = _flipPad.rectTransform;
+                frt.anchoredPosition = new Vector2(fr.x / scale, fr.y / scale);
+                frt.sizeDelta = new Vector2(fr.width / scale, fr.height / scale);
             }
 
             for (int i = 0; i < 5; i++)
@@ -97,6 +118,30 @@ namespace AlonRider.UI
                 if (held == _heldShown[i]) continue;
                 _heldShown[i] = held;
                 _pads[i].color = held ? UiTheme.PadHeld : (Zones[i] == TouchZone.Talon ? UiTheme.PadTalon : UiTheme.PadIdle);
+            }
+
+            bool fVis = _touch.FlipVisible;
+            if (fVis != _flipVisibleShown)
+            {
+                _flipVisibleShown = fVis;
+                _flipPad.gameObject.SetActive(fVis);
+            }
+            if (fVis)
+            {
+                bool fEn = _touch.FlipEnabled;
+                bool fAct = _touch.FlipActive;
+                bool fHeld = _touch.IsHeld(TouchZone.Flip);
+                if (fEn != _flipEnabledShown || fAct != _flipActiveShown || fHeld != _flipHeldShown || version == -1)
+                {
+                    _flipEnabledShown = fEn;
+                    _flipActiveShown = fAct;
+                    _flipHeldShown = fHeld;
+                    bool blocked = !fEn && !fAct;
+                    _flipLabel.Set(blocked ? Str.FlipTooLow : Str.PadFlip);
+                    _flipPad.color = blocked
+                        ? UiTheme.PadFlipDisabled
+                        : (fHeld ? UiTheme.PadHeld : (fAct ? UiTheme.PadFlipActive : UiTheme.PadFlipReady));
+                }
             }
         }
     }

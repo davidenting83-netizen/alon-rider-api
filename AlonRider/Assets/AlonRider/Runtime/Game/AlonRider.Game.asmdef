@@ -3,6 +3,7 @@
     "rootNamespace": "AlonRider.Game",
     "references": [
         "AlonRider.Core",
+        "AlonRider.Audio",
         "AlonRider.Ocean",
         "AlonRider.Rider",
         "Unity.Mathematics",

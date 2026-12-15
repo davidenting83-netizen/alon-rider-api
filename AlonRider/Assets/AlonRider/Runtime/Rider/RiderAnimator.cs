@@ -375,6 +375,8 @@ namespace AlonRider.Rider
 
             bool airTuck = b.air && b.airT >= visualConfig.airTuckDelay;
             bool grabbing = !fallen && b.air && b.grabbing;
+            bool simFlipping = !fallen && b.flipActive;
+            bool flipState = _backflipActive || simFlipping || _poseOverride == RiderPoseOverride.BackflipTuck;
 
             int animPoseId = _poseOverride == RiderPoseOverride.MountProne ? (int)RiderPoseOverride.PronePaddle : (int)_poseOverride;
 
@@ -388,7 +390,7 @@ namespace AlonRider.Rider
                 animator.SetBool(HashBigAir, b.big);
                 animator.SetBool(HashGrab, grabbing);
                 animator.SetBool(HashInTube, _tubeWeight > 0.2f);
-                animator.SetBool(HashBackflip, _backflipActive || _poseOverride == RiderPoseOverride.BackflipTuck);
+                animator.SetBool(HashBackflip, flipState);
                 animator.SetFloat(HashStumble, _stumbleWeight);
                 animator.SetBool(HashBail, fallen && !_externalWipeControl);
                 animator.SetInteger(HashPoseOverride, animPoseId);
@@ -412,7 +414,8 @@ namespace AlonRider.Rider
                     _stumbleWeight,
                     fallen,
                     _poseOverride,
-                    view.Deck);
+                    view.Deck,
+                    flipState);
             }
 
             // ---- Wetness & Low-tier Blob Shadow
@@ -437,7 +440,7 @@ namespace AlonRider.Rider
             }
             if (s.snap) t = 0.64f;
             if (canLaunch) t = 0.78f;
-            if (s.air) t = s.airT < vc.airTuckDelay ? 0.05f : (s.big ? 0.90f : 0.65f);
+            if (s.air) t = s.flipActive ? 0.96f : (s.airT < vc.airTuckDelay ? 0.05f : (s.big ? 0.90f : 0.65f));
             if (_absorbTimer > 0f && !s.air) t = Mathf.Max(t, 0.85f * (_absorbTimer / vc.absorbLandingDuration));
             if (s.tubeV > 0.25f) t = Mathf.Max(t, 0.88f);
             if (s.fall != RiderFallState.Ok) t = 0.12f;

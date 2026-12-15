@@ -37,7 +37,8 @@ namespace AlonRider.Rider
         private void Update()
         {
             float target = 1f;
-            if (rider != null && rider.IsReady && !paused && rider.WantsSlowMotion) target = rider.Config.slowMoScale;
+            if (rider != null && rider.IsReady && !paused && rider.WantsSlowMotion)
+                target = rider.State.flipActive ? rider.Config.flipSlowMoScale : rider.Config.slowMoScale;
             float dtU = Mathf.Min(Time.unscaledDeltaTime, PhysicsTimingMaxDelta);
             float smooth = rider != null && rider.Config != null ? rider.Config.slowMoSmoothTime : 0.15f;
             _slow = Mathf.SmoothDamp(_slow, target, ref _velocity, Mathf.Max(0.01f, smooth), Mathf.Infinity, dtU);

@@ -261,6 +261,51 @@ namespace AlonRider.Rider
         public float padMarginDp = 16f;
         [Tooltip("Scale of every pad (1 = prototype size).")] public float padScale = 1f;
 
+        // ------------------------------------------------------------------ Part 6: Backflip & landing risk
+        [Header("Part 6: Backflip & Landing Risk")]
+        [Tooltip("Base backflip pitch rate around rider local X axis (rad/s, spec ~6.5-8).")]
+        public float flipBaseRate = 6.5f;
+        [Tooltip("Extra rotation speed multiplier added each time FLIP is pressed again mid-flip.")]
+        public float flipBoostPerPress = 0.28f;
+        [Tooltip("Maximum speed multiplier achievable by tapping FLIP repeatedly.")]
+        public float flipMaxSpeedBoost = 1.65f;
+        [Tooltip("Extra airtime margin (s) beyond completing 360 deg required to arm the FLIP pad.")]
+        public float flipMinSafetyMargin = 0.16f;
+        [Tooltip("Disable backflip availability on Small waves (bigger waves allow flips).")]
+        public bool flipBlockSmallWaves = true;
+        [Tooltip("Maximum pitch error (degrees vs surface normal) for CLEAN landing when Assist is OFF.")]
+        public float flipCleanPitchStrictDeg = 25f;
+        [Tooltip("Maximum pitch error (degrees vs surface normal) for CLEAN landing when Assist is ON.")]
+        public float flipCleanPitchAssistDeg = 35f;
+        [Tooltip("Maximum pitch error (degrees vs surface normal) for SKETCHY landing ('Muntik na!'). Above this = Diskarsya.")]
+        public float flipSketchyPitchDeg = 55f;
+        [Tooltip("Gentle rotation speed multiplier in the final 25% of a rotation when Assist is ON.")]
+        [Range(0.15f, 1f)] public float flipAssistLast25Scale = 0.45f;
+        [Tooltip("Gentle upright settle multiplier just past 360 deg when Assist is ON (helps stick clean landings).")]
+        [Range(0.1f, 1f)] public float flipAssistUprightScale = 0.24f;
+        [Tooltip("Base points for a clean backflip (multiplied by combo x wave size multiplier).")]
+        public int flipBasePoints = 1500;
+        [Tooltip("Extra base points added when a grab is performed during the backflip.")]
+        public int flipGrabBonusPoints = 400;
+        [Tooltip("Forward speed boost (m/s) awarded on a CLEAN backflip landing.")]
+        public float flipCleanSpeedBoost = 2.2f;
+        [Tooltip("Speed multiplier applied on a SKETCHY backflip landing ('Muntik na!').")]
+        [Range(0.25f, 1f)] public float flipSketchySpeedPenalty = 0.58f;
+        [Tooltip("Fraction of current combo chain retained after a SKETCHY backflip landing (1 = no drop, 0.5 = half).")]
+        [Range(0f, 1f)] public float flipSketchyChainKeep = 0.5f;
+        [Tooltip("Mild slow-motion time scale while flipping (1 = normal time).")]
+        [Range(0.2f, 1f)] public float flipSlowMoScale = 0.48f;
+        [Tooltip("Extra ragdoll separation impulse (m/s) on a violent Diskarsya crash.")]
+        public float flipCrashRagdollImpulse = 10.5f;
+        [Tooltip("Extra board pop speed (m/s) on Diskarsya so rider and board separate visibly.")]
+        public float flipCrashBoardPopSpeed = 4.2f;
+        [Tooltip("Extra underwater hold duration (s) added on a violent Diskarsya wipeout.")]
+        public float flipCrashExtraUnderwater = 0.65f;
+        [Tooltip("Allow optional downward swipe gesture in air to trigger/speed up backflip.")]
+        public bool flipSwipeEnabled = true;
+        [Tooltip("Downward swipe distance (cm) required to trigger a backflip gesture.")]
+        public float flipSwipeThresholdCm = 1.15f;
+
         [ContextMenu("Reset To Prototype Values")]
         public void ResetToPrototypeValues()
         {
@@ -277,6 +322,14 @@ namespace AlonRider.Rider
             jumpBuffer = Mathf.Max(0f, jumpBuffer);
             coyoteTime = Mathf.Max(0f, coyoteTime);
             landIterations = Mathf.Clamp(landIterations, 1, 8);
+            flipBaseRate = Mathf.Clamp(flipBaseRate, 3f, 14f);
+            flipBoostPerPress = Mathf.Max(0f, flipBoostPerPress);
+            flipMaxSpeedBoost = Mathf.Max(1f, flipMaxSpeedBoost);
+            flipMinSafetyMargin = Mathf.Max(0f, flipMinSafetyMargin);
+            flipCleanPitchStrictDeg = Mathf.Clamp(flipCleanPitchStrictDeg, 5f, 45f);
+            flipCleanPitchAssistDeg = Mathf.Clamp(flipCleanPitchAssistDeg, flipCleanPitchStrictDeg, 50f);
+            flipSketchyPitchDeg = Mathf.Clamp(flipSketchyPitchDeg, flipCleanPitchAssistDeg + 5f, 89f);
+            flipSwipeThresholdCm = Mathf.Max(0.3f, flipSwipeThresholdCm);
             if (analogCurve == null) analogCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
         }
     }

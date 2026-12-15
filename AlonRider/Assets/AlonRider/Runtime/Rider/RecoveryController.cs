@@ -213,7 +213,7 @@ namespace AlonRider.Rider
         {
             if (_drivenByGameManager || _phase != RecoveryPhase.Ride) return;
             if (rider != null && rider.Mode == RiderRunMode.Demo) return;
-            BeginRecovery(fall, false);
+            BeginRecovery(fall, false, rider != null && rider.State.lastLandDiskarsya);
         }
 
         private void OnDestroy()
@@ -230,9 +230,18 @@ namespace AlonRider.Rider
         // ------------------------------------------------------------------ Public Cycle Control
         /// <summary>
         /// Starts the full Part 5 wipeout-to-ride recovery cycle.
-        /// Used by GameManager (and standalone in Part 5 test scenes when GameManager isn't present).
+        /// Used by GameManager (and standalone in Part 5/6 test scenes when GameManager isn't present).
         /// </summary>
         public void BeginRecovery(RiderFallState fall, bool gameOverAfterSurface)
+        {
+            BeginRecovery(fall, gameOverAfterSurface, rider != null && rider.State.lastLandDiskarsya);
+        }
+
+        /// <summary>
+        /// Starts the recovery cycle with an explicit Diskarsya violent backflip-crash override
+        /// (rider &amp; board separate with strong ragdoll impulse, big splash, longer underwater hold).
+        /// </summary>
+        public void BeginRecovery(RiderFallState fall, bool gameOverAfterSurface, bool isDiskarsya)
         {
             EnsureInitialized();
             if (rider == null || !rider.IsReady) return;
@@ -256,7 +265,10 @@ namespace AlonRider.Rider
             float waveSpd = rider.LastWave.valid ? rider.LastWave.speed : 6f;
             Vector3 riderVel = new Vector3(s.u, s.vy, s.w + s.carry * waveSpd);
             float impactBoost = fall == RiderFallState.Slam ? 4.2f : (fall == RiderFallState.Foam ? 2.6f : 0.8f);
+            if (isDiskarsya) impactBoost += 4.5f;
             _underwaterDuration = ComputeUnderwaterDuration(riderVel.magnitude + impactBoost, config);
+            if (isDiskarsya)
+                _underwaterDuration = Mathf.Min(2.4f, _underwaterDuration + config.diskarsyaExtraUnderwater);
 
             // Board starting state at wipeout moment
             _boardPos = view != null && view.Board != null ? view.Board.position : new Vector3(s.x, s.y, s.z);
@@ -264,9 +276,22 @@ namespace AlonRider.Rider
             _boardRot = view != null && view.Board != null ? view.Board.rotation : Quaternion.Euler(0f, _boardYaw * Mathf.Rad2Deg, 0f);
             float r1 = NextRand() - 0.5f;
             float r2 = NextRand() - 0.5f;
-            _boardVel = new Vector3(riderVel.x * 0.65f + r1 * 2.4f, 1.8f, riderVel.z * 0.65f + r2 * 1.8f);
-            _boardTumbleSpinRoll = (r1 >= 0f ? 1f : -1f) * 4.5f;
-            _boardTumbleSpinPitch = 2.6f;
+            float popSide = r1 >= 0f ? 1f : -1f;
+            if (isDiskarsya)
+            {
+                _boardVel = new Vector3(
+                    riderVel.x * 0.45f - popSide * config.diskarsyaBoardPopSpeed,
+                    Mathf.Max(2.2f, config.diskarsyaBoardPopSpeed),
+                    riderVel.z * 0.45f - 2.2f);
+                _boardTumbleSpinRoll = -popSide * 8.5f;
+                _boardTumbleSpinPitch = 5.4f;
+            }
+            else
+            {
+                _boardVel = new Vector3(riderVel.x * 0.65f + r1 * 2.4f, 1.8f, riderVel.z * 0.65f + r2 * 1.8f);
+                _boardTumbleSpinRoll = popSide * 4.5f;
+                _boardTumbleSpinPitch = 2.6f;
+            }
             _boardRoll = 0f;
             _boardPitch = 0f;
 
@@ -298,6 +323,14 @@ namespace AlonRider.Rider
                     (NextRand() * 0.6f + 0.4f) * config.wipeoutTumbleSpin,
                     (NextRand() - 0.5f) * config.wipeoutTumbleSpin,
                     (NextRand() - 0.5f) * config.wipeoutTumbleSpin);
+                if (isDiskarsya)
+                {
+                    ragVel += new Vector3(
+                        popSide * config.diskarsyaRagdollExtraImpulse * 0.48f,
+                        config.diskarsyaRagdollExtraImpulse * 0.52f,
+                        config.diskarsyaRagdollExtraImpulse * 0.58f);
+                    tumble *= config.diskarsyaTumbleMultiplier;
+                }
                 ragdoll.Activate(ragVel, tumble);
             }
 
@@ -310,7 +343,7 @@ namespace AlonRider.Rider
             if (underwaterFx != null)
             {
                 underwaterFx.SetUnderwaterTarget(0f);
-                underwaterFx.TriggerSplash(_boardPos, 0.75f);
+                underwaterFx.TriggerSplash(_boardPos, isDiskarsya ? config.diskarsyaSplashStrength : 0.75f);
             }
 
             SetPhase(RecoveryPhase.Wipeout);

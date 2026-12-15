@@ -48,6 +48,18 @@ namespace AlonRider.Rider
         [Tooltip("Seconds to blend ragdoll pose smoothly into animated swim/pull rig without snapping.")]
         public float ragdollBlendOutTime = 0.35f;
 
+        [Header("1B. Diskarsya Violent Crash Override (Part 6)")]
+        [Tooltip("Extra underwater hold added when crashing on a failed backflip (s).")]
+        public float diskarsyaExtraUnderwater = 0.65f;
+        [Tooltip("Extra separation velocity impulse applied to ragdoll on Diskarsya crash (m/s).")]
+        public float diskarsyaRagdollExtraImpulse = 8.5f;
+        [Tooltip("Stronger upward/away pop speed kicking the board away from the surfer on Diskarsya (m/s).")]
+        public float diskarsyaBoardPopSpeed = 4.2f;
+        [Tooltip("Multiplier on ragdoll tumble angular velocity for violent Diskarsya crashes.")]
+        public float diskarsyaTumbleMultiplier = 1.85f;
+        [Tooltip("Splash VFX intensity for a violent Diskarsya crash (0..1).")]
+        [Range(0.5f, 1.5f)] public float diskarsyaSplashStrength = 1.0f;
+
         [Header("2. Underwater (0.8 - 1.6 s) & URP Volume / Low-Pass")]
         [Tooltip("Minimum underwater duration on gentle falls (s).")]
         public float underwaterMinDuration = 0.8f;
@@ -205,6 +217,10 @@ namespace AlonRider.Rider
             mountDuration = Mathf.Max(0.2f, mountDuration);
             paddleBaseSpeed = Mathf.Max(0.5f, paddleBaseSpeed);
             paddlePumpSpeed = Mathf.Max(paddleBaseSpeed, paddlePumpSpeed);
+            diskarsyaExtraUnderwater = Mathf.Clamp(diskarsyaExtraUnderwater, 0f, 1.5f);
+            diskarsyaRagdollExtraImpulse = Mathf.Max(0f, diskarsyaRagdollExtraImpulse);
+            diskarsyaBoardPopSpeed = Mathf.Max(0f, diskarsyaBoardPopSpeed);
+            diskarsyaTumbleMultiplier = Mathf.Max(1f, diskarsyaTumbleMultiplier);
         }
     }
 }

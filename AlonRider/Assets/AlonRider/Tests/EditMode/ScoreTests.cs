@@ -148,6 +148,7 @@ namespace AlonRider.Tests
         {
             var rules = new ScoreRules();
             rules.waveSizeGoals = true;
+            rules.backflipGoal = false;
             var s = new ScoreSystem(rules);
             Assert.AreEqual(8, s.Goals.Count);
             s.LandedBigAir(0, false, 0);       // small
@@ -161,11 +162,11 @@ namespace AlonRider.Tests
         }
 
         [Test]
-        public void Backflip_goal_is_off_by_default_and_added_when_asked_for()
+        public void Backflip_goal_is_enabled_by_default_and_can_be_toggled()
         {
-            Assert.AreEqual(6 + 2, new ScoreSystem(new ScoreRules()).Goals.Count);
-            var r = new ScoreRules(); r.backflipGoal = true;
-            Assert.AreEqual(6 + 2 + 1, new ScoreSystem(r).Goals.Count);
+            Assert.AreEqual(6 + 2 + 1, new ScoreSystem(new ScoreRules()).Goals.Count);
+            var r = new ScoreRules(); r.backflipGoal = false;
+            Assert.AreEqual(6 + 2, new ScoreSystem(r).Goals.Count);
         }
 
         [Test]

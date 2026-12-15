@@ -33,6 +33,8 @@ namespace AlonRider.Tests
         public int spray;
         /// <summary>Value reported as WaveInfo.tubeCapable for the wave.</summary>
         public bool tubeCapable = true;
+        /// <summary>Wave size class reported to RiderSim (Small blocks backflips).</summary>
+        public WaveSizeClass waveSize = WaveSizeClass.Medium;
 
         public RiderTestRig()
         {
@@ -55,6 +57,7 @@ namespace AlonRider.Tests
             frame.ClearWave(2);
             wave.valid = true; wave.frame = frame; wave.crestZ = waveZ; wave.uShift = 0f; wave.peelX = peel;
             wave.speed = WaveSpeed; wave.tubeCapable = tubeCapable; wave.scoreMultiplier = 1f;
+            wave.waveSize = (int)waveSize; wave.hasWaveSize = true;
         }
 
         /// <summary>Puts the rider on the face at distance d from the crest, heading along (u, w), with the peel line relAhead metres behind.</summary>

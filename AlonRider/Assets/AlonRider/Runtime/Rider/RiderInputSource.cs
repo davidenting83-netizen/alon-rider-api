@@ -22,11 +22,20 @@ namespace AlonRider.Rider
         /// </summary>
         public static float DragToAxis(float dragPixels, float rangePixels, float deadzone, float sensitivity)
         {
+            return DragToAxis(dragPixels, rangePixels, deadzone, sensitivity, null);
+        }
+
+        /// <summary>Shaped drag-to-steer with an optional response curve on normalised travel.</summary>
+        public static float DragToAxis(float dragPixels, float rangePixels, float deadzone, float sensitivity, AnimationCurve curve)
+        {
             if (rangePixels <= 0.0001f) return 0f;
             float n = Mathf.Abs(dragPixels) / rangePixels;
             if (n <= deadzone) return 0f;
             float t = (n - deadzone) / Mathf.Max(0.0001f, 1f - deadzone);
-            return Mathf.Sign(dragPixels) * Mathf.Clamp01(t * sensitivity);
+            float scaled = Mathf.Clamp01(t * sensitivity);
+            if (curve != null && curve.length > 0)
+                scaled = Mathf.Clamp01(curve.Evaluate(scaled));
+            return Mathf.Sign(dragPixels) * scaled;
         }
 
         /// <summary>

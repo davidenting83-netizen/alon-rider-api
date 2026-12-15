@@ -152,7 +152,8 @@ namespace AlonRider.UI
     public sealed class PauseMenuView : MenuPanel
     {
         private readonly GameManager _gm;
-        private readonly UiButton _camera, _assist, _haptics, _quality, _stance, _sound, _minus, _plus;
+        private readonly UiButton _camera, _assist, _haptics, _quality, _stance, _sound, _reduceMotion;
+        private readonly UiSlider _sensSlider;
         private readonly CachedLabel _sensValue;
         private readonly CachedLabel _title;
 
@@ -171,7 +172,7 @@ namespace AlonRider.UI
             _camera = Cell(0, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetCamera, CycleCamera);
             _assist = Cell(1, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetAssist, ToggleAssist);
 
-            // sensitivity: name, minus, value, plus
+            // sensitivity: name, drag slider, live percentage readout
             {
                 int i = 2;
                 float x = pad + (i % 2) * (colW + gapX);
@@ -181,20 +182,19 @@ namespace AlonRider.UI
                 UiFactory.PlaceTopLeft(name.Text.rectTransform, R(x, y, nameW + 4f, rowH));
                 UiFactory.AutoSize(name, 10f, 15f);
                 float bx = x + nameW + 4f;
-                _minus = UiFactory.NewButton("SensMinus", Card, 24f, false, StepSensDown);
-                _minus.Label.Text.text = "-";
-                UiFactory.PlaceTopLeft(_minus.Rect, R(bx, y, 46f, rowH));
-                _sensValue = UiFactory.NewLabel("SensValue", Card, 17f, UiTheme.Text, TextAlignmentOptions.Center, true);
-                UiFactory.PlaceTopLeft(_sensValue.Text.rectTransform, R(bx + 46f, y, 54f, rowH));
-                _plus = UiFactory.NewButton("SensPlus", Card, 24f, false, StepSensUp);
-                _plus.Label.Text.text = "+";
-                UiFactory.PlaceTopLeft(_plus.Rect, R(bx + 100f, y, 46f, rowH));
+                float availW = colW - (nameW + 4f);
+                float readoutW = 44f;
+                _sensSlider = UiFactory.NewSlider("SensSlider", Card, GameSettings.SensitivityMin, GameSettings.SensitivityMax, OnSensSliderChanged);
+                UiFactory.PlaceTopLeft(_sensSlider.Rect, R(bx, y, availW - readoutW - 4f, rowH));
+                _sensValue = UiFactory.NewLabel("SensValue", Card, 15f, UiTheme.Text, TextAlignmentOptions.Right, true);
+                UiFactory.PlaceTopLeft(_sensValue.Text.rectTransform, R(bx + availW - readoutW, y, readoutW, rowH));
             }
 
             _haptics = Cell(3, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetHaptics, ToggleHaptics);
             _quality = Cell(4, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetGraphics, CycleQuality);
             _stance = Cell(5, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetStance, ToggleStance);
             _sound = Cell(6, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetSound, ToggleSound);
+            _reduceMotion = Cell(7, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetReduceMotion, ToggleReduceMotion);
 
             float by = gridTop + 4 * (rowH + gapY) + 8f;
             const float bh = 52f, bw = 162f, bg = 12f;
@@ -238,13 +238,11 @@ namespace AlonRider.UI
         private void CycleQuality() { _gm.SetQuality((QualityChoice)(((int)_gm.Settings.QualityChoice + 1) % 4)); Refresh(); }
         private void ToggleStance() { _gm.SetStance(_gm.Settings.Stance == Stance.Regular ? Stance.Goofy : Stance.Regular); Refresh(); }
         private void ToggleSound() { _gm.SetSound(!_gm.Settings.soundOn); Refresh(); }
-        private void StepSensDown() { StepSens(-1); }
-        private void StepSensUp() { StepSens(1); }
-        private void StepSens(int dir)
+        private void ToggleReduceMotion() { _gm.SetReduceMotion(!_gm.Settings.reduceMotion); Refresh(); }
+        private void OnSensSliderChanged(float val)
         {
-            float v = Mathf.Round(_gm.Settings.sensitivity * 10f) / 10f + dir * 0.1f;
-            _gm.SetSensitivity(Mathf.Clamp(v, GameSettings.SensitivityMin, GameSettings.SensitivityMax));
-            Refresh();
+            _gm.SetSensitivity(val);
+            _sensValue.SetPercent(Mathf.RoundToInt(_gm.Settings.sensitivity * 100f));
         }
 
         public void Refresh()
@@ -259,6 +257,7 @@ namespace AlonRider.UI
             _assist.Label.Set(s.assist ? Str.On : Str.Off);
             _haptics.Label.Set(s.haptics ? Str.On : Str.Off);
             _sound.Label.Set(s.soundOn ? Str.On : Str.Off);
+            _reduceMotion.Label.Set(s.reduceMotion ? Str.On : Str.Off);
             _stance.Label.Set(s.Stance == Stance.Goofy ? Str.StanceGoofy : Str.StanceRegular);
             switch (s.QualityChoice)
             {
@@ -269,8 +268,7 @@ namespace AlonRider.UI
             }
             int pct = Mathf.RoundToInt(s.sensitivity * 100f);
             _sensValue.SetPercent(pct);
-            _minus.Button.interactable = s.sensitivity > GameSettings.SensitivityMin + 0.001f;
-            _plus.Button.interactable = s.sensitivity < GameSettings.SensitivityMax - 0.001f;
+            _sensSlider.Slider.SetValueWithoutNotify(s.sensitivity);
         }
     }
 

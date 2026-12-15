@@ -54,8 +54,8 @@ namespace AlonRider.Tests
             Setup(d, out scale, out w, out h, out hud, out pads);
 
             // Score mode set and Chill set are separate groups that are never shown together
-            var score = new Dictionary<string, Rect> { { "score", hud.score }, { "lives", hud.lives }, { "combo", hud.combo }, { "popup", hud.popup }, { "goal", hud.goal }, { "status", hud.status }, { "pause", hud.pause }, { "tip", hud.tip } };
-            var chill = new Dictionary<string, Rect> { { "rideTime", hud.rideTime }, { "popup", hud.popup }, { "status", hud.status }, { "pause", hud.pause }, { "tip", hud.tip } };
+            var score = new Dictionary<string, Rect> { { "score", hud.score }, { "lives", hud.lives }, { "combo", hud.combo }, { "popup", hud.popup }, { "goal", hud.goal }, { "status", hud.status }, { "camera", hud.camera }, { "pause", hud.pause }, { "tip", hud.tip } };
+            var chill = new Dictionary<string, Rect> { { "rideTime", hud.rideTime }, { "popup", hud.popup }, { "status", hud.status }, { "camera", hud.camera }, { "pause", hud.pause }, { "tip", hud.tip } };
             CheckGroup(d, score, pads, w, h);
             CheckGroup(d, chill, pads, w, h);
         }
@@ -92,6 +92,8 @@ namespace AlonRider.Tests
             }
             Assert.GreaterOrEqual(hud.pause.width, UiLayout.MinTouch);
             Assert.GreaterOrEqual(hud.pause.height, UiLayout.MinTouch);
+            Assert.GreaterOrEqual(hud.camera.width, UiLayout.MinTouch);
+            Assert.GreaterOrEqual(hud.camera.height, UiLayout.MinTouch);
             // physical size: at least 6 mm even on the smallest dpi (1 unit = scale px; dpi px per inch)
             float dpi = d.dpi > 1f ? d.dpi : 160f;
             float mm = hud.pause.width * scale / dpi * 25.4f;

@@ -43,7 +43,7 @@ namespace AlonRider.UI
         private Rect _safe;
         private float _dpi = -1f;
         private bool _built;
-        private readonly Rect[] _blocked = new Rect[1];
+        private readonly Rect[] _blocked = new Rect[2];
 
         /// <summary>Screen pixels per UI unit right now.</summary>
         public float Scale { get { return _scale; } }
@@ -129,7 +129,7 @@ namespace AlonRider.UI
 
             // 3. HUD inside the safe area
             _hudSafe = NewSafeLayer("HudSafe", _canvasRoot);
-            _hud = new HudView(game, _hudSafe, OnPausePressed);
+            _hud = new HudView(game, _hudSafe, OnPausePressed, OnCameraPressed);
 
             // 4. menus, each with its own dim layer
             _menu = new MainMenuView(game, _canvasRoot, OnChill, OnScore, OnResume);
@@ -155,6 +155,7 @@ namespace AlonRider.UI
         private void OnRestart() { game.Restart(); }
         private void OnChangeMode() { game.OpenMenu(); }
         private void OnPausePressed() { game.Pause(); }
+        private void OnCameraPressed() { game.CycleCamera(); }
 
         // ------------------------------------------------------------------ state
         private void OnStateChanged(GameState from, GameState to)
@@ -230,15 +231,20 @@ namespace AlonRider.UI
             _pause.Fit(safeW, safeH);
             _over.Fit(safeW, safeH);
 
-            // the pause button must not steer or press a pad: tell the touch input where it is (pixels, origin bottom-left)
+            // the pause & camera buttons must not steer or press a pad: tell the touch input where they are (pixels, origin bottom-left)
             if (game.Touch != null)
             {
-                Rect p = _hud.PauseRectUnits;
-                float x = safe.xMin + p.x * _scale;
-                float yTop = safe.yMax - p.y * _scale;
-                _blocked[0] = new Rect(x, yTop - p.height * _scale, p.width * _scale, p.height * _scale);
-                game.Touch.SetBlockedRects(_blocked, 1);
+                _blocked[0] = UiRectToScreenPixels(_hud.PauseRectUnits, safe);
+                _blocked[1] = UiRectToScreenPixels(_hud.CameraRectUnits, safe);
+                game.Touch.SetBlockedRects(_blocked, 2);
             }
+        }
+
+        private Rect UiRectToScreenPixels(Rect uiRect, Rect safe)
+        {
+            float x = safe.xMin + uiRect.x * _scale;
+            float yTop = safe.yMax - uiRect.y * _scale;
+            return new Rect(x, yTop - uiRect.height * _scale, uiRect.width * _scale, uiRect.height * _scale);
         }
     }
 }

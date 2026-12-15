@@ -16,7 +16,8 @@
         "Unity.TextMeshPro",
         "Unity.ugui",
         "Unity.InputSystem",
-        "Unity.Animation.Rigging"
+        "Unity.Animation.Rigging",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [
         "Editor"

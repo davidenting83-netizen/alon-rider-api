@@ -254,6 +254,8 @@ namespace AlonRider.Rider
         [Tooltip("Drag-to-steer: finger travel for full lock, centimetres (prototype 80 CSS px about 2.1 cm).")] public float dragRangeCm = 2.1f;
         [Tooltip("Fraction of the range that is ignored at the start of a drag.")] [Range(0f, 0.5f)] public float dragDeadzone = 0.06f;
         [Tooltip("Multiplier on the drag (1 = prototype).")] public float dragSensitivity = 1f;
+        [Tooltip("Shapes normalised drag input [0..1] for finer center precision without losing full lock.")]
+        public AnimationCurve dragCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
         [Header("Touch layout (dp, like the prototype's CSS px)")]
         public float padWidthDp = 70f;
         public float padHeightDp = 62f;
@@ -306,12 +308,34 @@ namespace AlonRider.Rider
         [Tooltip("Downward swipe distance (cm) required to trigger a backflip gesture.")]
         public float flipSwipeThresholdCm = 1.15f;
 
+        [ContextMenu("Apply Part 7 Input Feel Tuning")]
+        public void ApplyPart7InputFeelTuning()
+        {
+            analogDeadzone = 0.08f;
+            analogCurve = new AnimationCurve(
+                new Keyframe(0f, 0f, 0.55f, 0.55f),
+                new Keyframe(0.45f, 0.34f, 1.0f, 1.0f),
+                new Keyframe(1f, 1f, 1.35f, 1.35f));
+            dragDeadzone = 0.06f;
+            dragRangeCm = 2.1f;
+            dragCurve = new AnimationCurve(
+                new Keyframe(0f, 0f, 0.6f, 0.6f),
+                new Keyframe(0.40f, 0.30f, 0.95f, 0.95f),
+                new Keyframe(0.75f, 0.72f, 1.25f, 1.25f),
+                new Keyframe(1f, 1f, 1.1f, 1.1f));
+            analogAttack = 0.045f;
+            analogRelease = 0.075f;
+            jumpBuffer = 0.18f;
+            coyoteTime = 0.11f;
+        }
+
         [ContextMenu("Reset To Prototype Values")]
         public void ResetToPrototypeValues()
         {
             var fresh = CreateInstance<RiderConfig>();
             JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(fresh), this);
             analogCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+            dragCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
             DestroyImmediate(fresh);
         }
 
@@ -331,6 +355,7 @@ namespace AlonRider.Rider
             flipSketchyPitchDeg = Mathf.Clamp(flipSketchyPitchDeg, flipCleanPitchAssistDeg + 5f, 89f);
             flipSwipeThresholdCm = Mathf.Max(0.3f, flipSwipeThresholdCm);
             if (analogCurve == null) analogCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+            if (dragCurve == null) dragCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
         }
     }
 }

@@ -356,7 +356,8 @@ namespace AlonRider.Rider
                 float range = (config != null ? config.dragRangeCm : 2.1f) / 2.54f * realDpi;
                 float dz = config != null ? config.dragDeadzone : 0.06f;
                 float sens = (config != null ? config.dragSensitivity : 1f) * _sensitivityScale;
-                _dragAxis = RiderInputMath.DragToAxis(_dragNow[_dragFinger].x - _dragStart[_dragFinger].x, range, dz, sens);
+                AnimationCurve curve = config != null ? config.dragCurve : null;
+                _dragAxis = RiderInputMath.DragToAxis(_dragNow[_dragFinger].x - _dragStart[_dragFinger].x, range, dz, sens, curve);
             }
             else _dragAxis = 0f;
         }

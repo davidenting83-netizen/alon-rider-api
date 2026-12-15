@@ -27,6 +27,7 @@ namespace AlonRider.Game
         [SerializeField] private RiderView view;
         [SerializeField] private RiderTouchInput touch;
         [SerializeField] private RiderTestCamera cameraRig;
+        [SerializeField] private RiderCameraRig cinemachineCamera;
         [SerializeField] private RiderSlowMotion slowMotion;
         [SerializeField] private WaveManager waves;
         [SerializeField] private RecoveryController recovery;
@@ -128,6 +129,7 @@ namespace AlonRider.Game
             if (view == null) view = Find<RiderView>();
             if (touch == null) touch = Find<RiderTouchInput>();
             if (cameraRig == null) cameraRig = Find<RiderTestCamera>();
+            if (cinemachineCamera == null) cinemachineCamera = Find<RiderCameraRig>();
             if (slowMotion == null) slowMotion = Find<RiderSlowMotion>();
             if (waves == null) waves = Find<WaveManager>();
             if (recovery == null) recovery = Find<RecoveryController>();
@@ -549,14 +551,16 @@ namespace AlonRider.Game
             else Time.timeScale = paused ? 0f : 1f;
         }
 
-        // ------------------------------------------------------------------ settings (pause menu)
+        // ------------------------------------------------------------------ settings (pause menu & HUD)
         public void SetCamera(int index) { Settings.camera = index; CommitSettings(); }
+        public void CycleCamera() { SetCamera((Settings.camera + 1) % GameSettings.CameraCount); }
         public void SetAssist(bool on) { Settings.assist = on; CommitSettings(); }
         public void SetSensitivity(float value) { Settings.sensitivity = value; CommitSettings(); }
         public void SetHaptics(bool on) { Settings.haptics = on; CommitSettings(); }
         public void SetQuality(QualityChoice q) { Settings.QualityChoice = q; CommitSettings(); }
         public void SetStance(Stance s) { Settings.Stance = s; CommitSettings(); }
         public void SetSound(bool on) { Settings.soundOn = on; CommitSettings(); }
+        public void SetReduceMotion(bool on) { Settings.reduceMotion = on; CommitSettings(); }
 
         private void CommitSettings()
         {
@@ -573,6 +577,12 @@ namespace AlonRider.Game
             if (touch != null) touch.SensitivityScale = s.sensitivity;
             Haptics.Enabled = s.haptics;
             if (cameraRig != null) cameraRig.Mode = s.camera;
+            if (cinemachineCamera != null)
+            {
+                cinemachineCamera.Mode = s.camera;
+                cinemachineCamera.ReduceMotion = s.reduceMotion;
+            }
+            if (slowMotion != null) slowMotion.ReduceMotion = s.reduceMotion;
             if (view != null) view.Goofy = s.Stance == Stance.Goofy;
             AudioListener.volume = s.soundOn ? 1f : 0f;
 
@@ -692,7 +702,7 @@ namespace AlonRider.Game
             VoiceCue cue = MakeCue(id);
             if ((kind == TrickKind.Air && spins == 0) || isBackflip) cue.key = null;
             RaiseVoice(cue);
-            Haptics.Pulse(isBackflip ? HapticKind.Heavy : (kind == TrickKind.Air ? HapticKind.Medium : HapticKind.Light));
+            Haptics.Play(isBackflip ? HapticPattern.BackflipClean : (kind == TrickKind.Air ? HapticPattern.LandingBig : HapticPattern.TrickClean));
         }
 
         private static Str TrickStr(TrickKind kind)
@@ -738,11 +748,14 @@ namespace AlonRider.Game
             bool grab = (e.c == 2) || (rider.Config != null && e.f3 > rider.Config.grabTrickMin);
             _lastLandGrab = grab;     // the Air / Backflip trick event of this same step follows and needs it for its name
 
+            if (cinemachineCamera != null)
+                cinemachineCamera.TriggerLandingShake(quality, e.b == 1, isFlipLand);
+
             if (quality == LandQuality.Clean)
             {
                 if (e.b == 1 && _mode == GameMode.Score)
                     _score.LandedBigAir(Mathf.Max(0, (int)(e.f2 + 0.5f)), grab, WaveSizeOf(rider.LastWave.waveId));
-                if (e.b == 1) Haptics.Pulse(HapticKind.Medium);
+                Haptics.Play(e.b == 1 ? HapticPattern.LandingBig : HapticPattern.LandingSmall);
             }
             else if (quality == LandQuality.Sketchy)
             {
@@ -763,7 +776,7 @@ namespace AlonRider.Game
                     if (b != null) { b.Append(Loc.Get(Str.PopupSketchy)); PopupVersion++; }
                     Say(Str.PopupSketchy);
                 }
-                Haptics.Pulse(HapticKind.Medium);
+                Haptics.Play(HapticPattern.LandingSketchy);
             }
         }
 
@@ -801,7 +814,10 @@ namespace AlonRider.Game
                 if (r.text != Str.None) Say(r.text);
             }
 
-            Haptics.Pulse(HapticKind.Heavy);
+            if (cinemachineCamera != null)
+                cinemachineCamera.TriggerWipeoutShake(isDiskarsya);
+
+            Haptics.Play(isDiskarsya ? HapticPattern.Diskarsya : HapticPattern.Wipeout);
             FlushSave();
 
             if (recovery != null && recovery.enabled)

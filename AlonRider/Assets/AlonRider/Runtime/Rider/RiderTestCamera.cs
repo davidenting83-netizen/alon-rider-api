@@ -14,6 +14,7 @@ namespace AlonRider.Rider
     {
         [SerializeField] private RiderView view;
         [SerializeField] private RecoveryController recovery;
+        [SerializeField] private RiderCameraRig cinemachineRig;
         [SerializeField] private float distance = 5.9f;
         [SerializeField] private float height = 2.7f;
         [SerializeField] private float sideOffset = 3.5f;
@@ -27,21 +28,28 @@ namespace AlonRider.Rider
         private int _mode;
         private float _flipWeight;
 
-        /// <summary>0 Sunod, 1 Tabi, 2 Malapit. Switching snaps to the new view (no flying across the scene).</summary>
+        /// <summary>0 Sunod, 1 Tabi, 2 Malapit. Delegates to RiderCameraRig when Part 7 Cinemachine rig is active.</summary>
         public int Mode
         {
             get { return _mode; }
-            set { value = Mathf.Clamp(value, 0, 2); if (value != _mode) { _mode = value; _init = false; } }
+            set
+            {
+                value = Mathf.Clamp(value, 0, 2);
+                if (cinemachineRig != null) cinemachineRig.Mode = value;
+                if (value != _mode) { _mode = value; _init = false; }
+            }
         }
 
         private void Awake()
         {
             if (view == null) view = RiderFind.First<RiderView>();
             if (recovery == null) recovery = RiderFind.First<RecoveryController>();
+            if (cinemachineRig == null) cinemachineRig = RiderFind.First<RiderCameraRig>();
         }
 
         private void LateUpdate()
         {
+            if (cinemachineRig != null && cinemachineRig.isActiveAndEnabled) return;
             if (view == null || view.Rider == null || !view.Rider.IsReady || view.Board == null) return;
             Vector3 p = view.VisualPosition;
             float yaw = view.VisualYaw;

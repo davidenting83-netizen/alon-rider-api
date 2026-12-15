@@ -1,14 +1,29 @@
 using UnityEngine;
+using AlonRider.Core;
 
 namespace AlonRider.Rider
 {
+    /// <summary>Pure critically-damped slow-motion transition helper (testable across 60/90/120 Hz).</summary>
+    public static class RiderSlowMotionMath
+    {
+        public static float StepSlowScale(float current, float target, ref float velocity, float smoothTime, float dtUnscaled)
+        {
+            if (dtUnscaled <= 1e-6f) return current;
+            float smooth = Mathf.Max(0.01f, smoothTime);
+            float next = Mathf.SmoothDamp(current, target, ref velocity, smooth, Mathf.Infinity, dtUnscaled);
+            if (Mathf.Abs(next - target) < 0.002f)
+            {
+                next = target;
+                velocity = 0f;
+            }
+            return Mathf.Clamp(next, 0.05f, 1f);
+        }
+    }
+
     /// <summary>
-    /// Big-air slow motion. Owns Time.timeScale while enabled: scale = pause ? 0 : slow, where slow eases to RiderConfig.slowMoScale
-    /// at the top of a big air and back to 1 with a critically damped transition (ease in AND out).
-    /// The transition runs on UNSCALED time, so its length does not depend on the scale it is changing.
-    /// Time.fixedDeltaTime is left alone: the simulation still steps 1/90 s of simulated time per FixedUpdate (the fixed step just
-    /// happens less often in real time), and RiderView interpolates with a scaled-time alpha, so the motion stays smooth.
-    /// Game layers must pause through <see cref="Paused"/>, not by writing Time.timeScale.
+    /// Big-air &amp; flip slow motion. Owns Time.timeScale while enabled: scale = pause ? 0 : slow, where slow eases to
+    /// RiderConfig.slowMoScale / flipSlowMoScale at big air apex and back to 1 with critically damped ease in/out.
+    /// Runs on UNSCALED time clamped by PhysicsTiming.MaxFrameDelta so transitions never hitch at 60/90/120Hz.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RiderSlowMotion : MonoBehaviour
@@ -18,8 +33,10 @@ namespace AlonRider.Rider
 
         private float _slow = 1f;
         private float _velocity;
+        private bool _reduceMotion;
 
         public bool Paused { get { return paused; } set { paused = value; Apply(); } }
+        public bool ReduceMotion { get { return _reduceMotion; } set { _reduceMotion = value; } }
         /// <summary>Current slow-motion factor (1 = normal), ignoring pause.</summary>
         public float Slow { get { return _slow; } }
 
@@ -38,15 +55,18 @@ namespace AlonRider.Rider
         {
             float target = 1f;
             if (rider != null && rider.IsReady && !paused && rider.WantsSlowMotion)
+            {
                 target = rider.State.flipActive ? rider.Config.flipSlowMoScale : rider.Config.slowMoScale;
-            float dtU = Mathf.Min(Time.unscaledDeltaTime, PhysicsTimingMaxDelta);
+                if (_reduceMotion) target = Mathf.Lerp(target, 1f, 0.45f);
+            }
+
+            float dtU = Mathf.Min(Time.unscaledDeltaTime, PhysicsTiming.MaxFrameDelta);
             float smooth = rider != null && rider.Config != null ? rider.Config.slowMoSmoothTime : 0.15f;
-            _slow = Mathf.SmoothDamp(_slow, target, ref _velocity, Mathf.Max(0.01f, smooth), Mathf.Infinity, dtU);
-            if (Mathf.Abs(_slow - target) < 0.002f) { _slow = target; _velocity = 0f; }
+            if (_reduceMotion) smooth *= 1.35f;
+
+            _slow = RiderSlowMotionMath.StepSlowScale(_slow, target, ref _velocity, smooth, dtU);
             Apply();
         }
-
-        private const float PhysicsTimingMaxDelta = 0.05f;
 
         private void Apply()
         {

@@ -35,6 +35,7 @@ namespace AlonRider.Game
         SetGraphics,
         SetStance,
         SetSound,
+        SetReduceMotion,
         On,
         Off,
         CamFollow,
@@ -197,6 +198,7 @@ namespace AlonRider.Game
             t[(int)Str.SetGraphics] = "Grapiks";
             t[(int)Str.SetStance] = "Tindig";
             t[(int)Str.SetSound] = "Tunog";
+            t[(int)Str.SetReduceMotion] = "Bawasan galaw";
             t[(int)Str.On] = "On";
             t[(int)Str.Off] = "Off";
             t[(int)Str.CamFollow] = "Sunod";

@@ -39,7 +39,9 @@ namespace AlonRider.UI
         private readonly CachedLabel _rideTime;
 
         // Both
+        private readonly UiButton _cameraButton;
         private readonly UiButton _pauseButton;
+        private int _camModeShown = -1;
         private readonly CachedLabel _popup;
         private readonly CachedLabel _status;
         private readonly CachedLabel _tip;
@@ -66,8 +68,9 @@ namespace AlonRider.UI
         private bool _flipInZoneShown;
 
         public Rect PauseRectUnits { get; private set; }
+        public Rect CameraRectUnits { get; private set; }
 
-        public HudView(GameManager gm, RectTransform safeRoot, UnityAction onPause)
+        public HudView(GameManager gm, RectTransform safeRoot, UnityAction onPause, UnityAction onCycleCamera = null)
         {
             _gm = gm;
             _root = UiFactory.NewRect("Hud", safeRoot);
@@ -133,6 +136,9 @@ namespace AlonRider.UI
             _tip.Text.rectTransform.offsetMax = new Vector2(-10f, -4f);
             UiFactory.AutoSize(_tip, 10f, 15f);
 
+            _cameraButton = UiFactory.NewButton("Camera", _root, 13f, false, onCycleCamera);
+            _cameraButton.Background.color = new Color(0.04f, 0.12f, 0.2f, 0.62f);
+
             _pauseButton = UiFactory.NewButton("Pause", _root, 22f, false, onPause);
             _pauseButton.Label.Text.text = "II";
             _pauseButton.Background.color = new Color(0.04f, 0.12f, 0.2f, 0.62f);
@@ -197,6 +203,7 @@ namespace AlonRider.UI
             _lastLayoutW = w; _lastLayoutH = h;
             HudRects r = UiLayout.Hud(safeW, safeH);
             PauseRectUnits = r.pause;
+            CameraRectUnits = r.camera;
             PlaceAll(r);
             UiFactory.PlaceTopLeft(_flipMeterGroup, new Rect(safeW * 0.5f - 46f, 114f, 92f, 92f));
         }
@@ -219,6 +226,7 @@ namespace AlonRider.UI
             UiFactory.PlaceTopLeft(_popup.Text.rectTransform, r.popup);
             UiFactory.PlaceTopLeft(_status.Text.rectTransform, r.status);
             UiFactory.PlaceTopLeft(_tipChip, r.tip);
+            UiFactory.PlaceTopLeft(_cameraButton.Rect, r.camera);
             UiFactory.PlaceTopLeft(_pauseButton.Rect, r.pause);
         }
 
@@ -241,8 +249,22 @@ namespace AlonRider.UI
             }
 
             if (score) RefreshScore(); else RefreshChill();
+            RefreshCameraLabel();
             RefreshMessages();
             RefreshFlipMeter();
+        }
+
+        private void RefreshCameraLabel()
+        {
+            int mode = _gm.Settings.camera;
+            if (mode == _camModeShown) return;
+            _camModeShown = mode;
+            switch (mode)
+            {
+                case 1: _cameraButton.Label.Set(Str.CamSide); break;
+                case 2: _cameraButton.Label.Set(Str.CamClose); break;
+                default: _cameraButton.Label.Set(Str.CamFollow); break;
+            }
         }
 
         private void RefreshChill()

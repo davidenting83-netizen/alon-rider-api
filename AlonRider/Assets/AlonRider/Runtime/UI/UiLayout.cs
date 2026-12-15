@@ -9,6 +9,7 @@ namespace AlonRider.UI
         public Rect lives;       // board icons (Score mode)
         public Rect combo;       // multiplier, pending points, timer bar (Score mode)
         public Rect rideTime;    // "Oras 02:15" (Chill mode); shares the corner with the score block
+        public Rect camera;      // camera selector button (Sunod / Tabi / Malapit), left of pause
         public Rect pause;       // pause button, top right
         public Rect popup;       // trick names, events
         public Rect goal;        // Hamon line (Score mode)
@@ -24,6 +25,7 @@ namespace AlonRider.UI
     {
         public const float Margin = 12f;
         public const float PauseSize = 48f;
+        public const float CamButtonWidth = 68f;
         public const float ScoreBlockWidth = 196f;
         /// <summary>Smallest size of anything that can be tapped, UI units (about 7 mm; Android guidance is 48 dp).</summary>
         public const float MinTouch = 44f;
@@ -66,10 +68,11 @@ namespace AlonRider.UI
             r.combo = new Rect(m, 102f, ScoreBlockWidth, 36f);
             r.rideTime = new Rect(m, 8f, 150f, 28f);
             r.pause = new Rect(safeW - m - PauseSize, 8f, PauseSize, PauseSize);
+            r.camera = new Rect(r.pause.x - 8f - CamButtonWidth, 8f, CamButtonWidth, PauseSize);
 
-            // the centre column lives between the score block and the pause button
+            // the centre column lives between the score block and the camera/pause buttons
             float x0 = m + ScoreBlockWidth + 12f;
-            float x1 = safeW - m - PauseSize - 12f;
+            float x1 = r.camera.x - 12f;
             // on a short screen the top of the right pad column reaches up beside the status line: keep clear of it
             float padColumnTop = safeH - (PadMargin + 3f * PadHeight + 2f * PadGap);
             if (padColumnTop < 76f + 28f + 4f) x1 = Mathf.Min(x1, safeW - PadMargin - PadWidth - 10f);

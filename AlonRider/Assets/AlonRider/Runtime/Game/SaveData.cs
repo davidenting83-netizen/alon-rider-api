@@ -22,6 +22,8 @@ namespace AlonRider.Game
         /// <summary>Stance as a number.</summary>
         public int stance = 0;
         public bool soundOn = true;
+        /// <summary>Accessibility: disables camera shake, speed FOV kick, and strong air/flip camera swings.</summary>
+        public bool reduceMotion = false;
 
         public QualityChoice QualityChoice { get { return (QualityChoice)quality; } set { quality = (int)value; } }
         public Stance Stance { get { return (Stance)stance; } set { stance = (int)value; } }

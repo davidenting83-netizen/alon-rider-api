@@ -32,6 +32,13 @@ namespace AlonRider.UI
         }
     }
 
+    /// <summary>A horizontal drag slider built cleanly from uGUI Slider + rounded track + circular thumb handle.</summary>
+    public sealed class UiSlider
+    {
+        public RectTransform Rect;
+        public Slider Slider;
+    }
+
     /// <summary>Small helpers that build uGUI objects in code. Runs once at start-up, so allocations here do not matter.</summary>
     public static class UiFactory
     {
@@ -168,6 +175,53 @@ namespace AlonRider.UI
                 b.Button.onClick.AddListener(Tick);
             }
             return b;
+        }
+
+        public static UiSlider NewSlider(string name, Transform parent, float min, float max, UnityAction<float> onChanged)
+        {
+            var us = new UiSlider();
+            us.Rect = NewRect(name, parent);
+
+            // Track background (10 px tall, centered vertically inside touchable box)
+            Image trackBg = NewImage("Background", us.Rect, UiSprites.RoundedRect, UiTheme.Button, true, true);
+            trackBg.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            trackBg.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            trackBg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            trackBg.rectTransform.sizeDelta = new Vector2(0f, 10f);
+
+            RectTransform fillArea = NewRect("FillArea", us.Rect);
+            fillArea.anchorMin = new Vector2(0f, 0.5f);
+            fillArea.anchorMax = new Vector2(1f, 0.5f);
+            fillArea.pivot = new Vector2(0.5f, 0.5f);
+            fillArea.sizeDelta = new Vector2(-16f, 10f);
+
+            Image fillImg = NewImage("Fill", fillArea, UiSprites.RoundedRect, UiTheme.Accent, true, false);
+            Stretch(fillImg.rectTransform);
+
+            RectTransform handleArea = NewRect("HandleArea", us.Rect);
+            handleArea.anchorMin = new Vector2(0f, 0f);
+            handleArea.anchorMax = new Vector2(1f, 1f);
+            handleArea.offsetMin = new Vector2(12f, 0f);
+            handleArea.offsetMax = new Vector2(-12f, 0f);
+
+            Image handleImg = NewImage("Handle", handleArea, UiSprites.Disc, UiTheme.Text, false, true);
+            handleImg.rectTransform.sizeDelta = new Vector2(24f, 24f);
+
+            Slider sl = us.Rect.gameObject.AddComponent<Slider>();
+            sl.targetGraphic = handleImg;
+            sl.fillRect = fillImg.rectTransform;
+            sl.handleRect = handleImg.rectTransform;
+            sl.direction = Slider.Direction.LeftToRight;
+            sl.minValue = min;
+            sl.maxValue = max;
+            sl.wholeNumbers = false;
+            var nav = sl.navigation;
+            nav.mode = Navigation.Mode.None;
+            sl.navigation = nav;
+            if (onChanged != null) sl.onValueChanged.AddListener(onChanged);
+
+            us.Slider = sl;
+            return us;
         }
 
         private static void Tick()

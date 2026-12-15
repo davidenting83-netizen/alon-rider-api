@@ -6,13 +6,14 @@ namespace AlonRider.Rider
     /// Chase camera with the prototype's three views (pause menu "Camera"): 0 Sunod (follow), 1 Tabi (from the side, further out),
     /// 2 Malapit (close behind). Sunod numbers: behind the board along its heading, 3.5 m toward +Z (the face side), looking slightly
     /// ahead. Follows the INTERPOLATED view pose, after RiderView has run this frame, so it never jitters.
-    /// A real camera rig can replace it later; the game layer only sets <see cref="Mode"/>.
+    /// Part 5: smoothly blends to water-level wipeout/leash framing and pulled-back low Paddle framing showing incoming waves.
     /// </summary>
     [DefaultExecutionOrder(100)]
     [DisallowMultipleComponent]
     public sealed class RiderTestCamera : MonoBehaviour
     {
         [SerializeField] private RiderView view;
+        [SerializeField] private RecoveryController recovery;
         [SerializeField] private float distance = 5.9f;
         [SerializeField] private float height = 2.7f;
         [SerializeField] private float sideOffset = 3.5f;
@@ -35,6 +36,7 @@ namespace AlonRider.Rider
         private void Awake()
         {
             if (view == null) view = RiderFind.First<RiderView>();
+            if (recovery == null) recovery = RiderFind.First<RecoveryController>();
         }
 
         private void LateUpdate()
@@ -61,6 +63,35 @@ namespace AlonRider.Rider
                     break;
             }
 
+            // Part 5 recovery framing: blends smoothly without cutting or teleporting
+            if (recovery != null)
+            {
+                float wipeW = recovery.CameraWipeWeight;
+                float paddleW = recovery.CameraPaddleWeight;
+                RecoveryConfig rc = recovery.Config;
+
+                if (wipeW > 0.001f && rc != null)
+                {
+                    Vector3 mid = (recovery.RiderWorldPosition + recovery.BoardWorldPosition) * 0.5f;
+                    Vector3 wipeP = new Vector3(mid.x + rc.wipeCameraDistance * 0.62f, mid.y + rc.wipeCameraHeight, mid.z + rc.wipeCameraDistance * 0.72f);
+                    Vector3 wipeL = new Vector3(mid.x, mid.y + 0.25f, mid.z);
+                    wantP = Vector3.Lerp(wantP, wipeP, wipeW);
+                    wantL = Vector3.Lerp(wantL, wipeL, wipeW);
+                }
+
+                if (paddleW > 0.001f && rc != null)
+                {
+                    // Pull back and lower slightly to the side-front (+X, +Z) so the incoming -Z wave wall fills the frame behind the paddler
+                    Vector3 padP = new Vector3(
+                        p.x + rc.paddleCameraSideOffset + rc.paddleCameraDistance * 0.36f,
+                        p.y + rc.paddleCameraHeight,
+                        p.z + rc.paddleCameraDistance * 0.52f);
+                    Vector3 padL = new Vector3(p.x - 0.4f, p.y + 0.5f, p.z - rc.paddleCameraWaveLookBack);
+                    wantP = Vector3.Lerp(wantP, padP, paddleW);
+                    wantL = Vector3.Lerp(wantL, padL, paddleW);
+                }
+            }
+
             if (!_init || view.Rider.TeleportCount != _teleports)
             {
                 _teleports = view.Rider.TeleportCount;
@@ -73,7 +104,9 @@ namespace AlonRider.Rider
                 _look += (wantL - _look) * Mathf.Min(1f, e * 1.6f);
             }
             transform.position = _pos;
-            transform.rotation = Quaternion.LookRotation((_look - _pos).normalized, Vector3.up);
+            Vector3 fwdLook = _look - _pos;
+            if (fwdLook.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.LookRotation(fwdLook.normalized, Vector3.up);
         }
     }
 }

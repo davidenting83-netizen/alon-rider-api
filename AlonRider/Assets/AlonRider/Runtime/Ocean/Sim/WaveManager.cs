@@ -498,5 +498,91 @@ namespace AlonRider.Ocean
             if (!_initialised || slot < 0 || slot >= MaxWaves || !_w[slot].active) return 0f;
             return _w[slot].z + OceanSurface.Bend(_phys, x + _w[slot].uShift);
         }
+
+        /// <summary>
+        /// Part 5 helper: ensures a real wave is approaching within maxWaitDist behind the recovering surfer
+        /// while obeying minSeparationMeters behind any wave ahead, so recovery catches cleanly within ~12s.
+        /// Returns the slot of the incoming wave or -1.
+        /// </summary>
+        public int EnsureIncomingRecoveryWave(float focusX, float focusZ, float maxWaitDist, float minAmp)
+        {
+            if (!_initialised) return -1;
+
+            int bestSlot = -1;
+            float bestDistBehind = float.MaxValue;
+            float nearestAheadZ = float.MaxValue;
+
+            for (int i = 0; i < MaxWaves; i++)
+            {
+                if (!_w[i].active) continue;
+                float crest = _w[i].z + OceanSurface.Bend(_phys, focusX + _w[i].uShift);
+                float distBehind = focusZ - crest; // positive = wave is behind rider approaching (+Z)
+                if (distBehind >= -2f)
+                {
+                    if (distBehind < bestDistBehind)
+                    {
+                        bestDistBehind = distBehind;
+                        bestSlot = i;
+                    }
+                }
+                else
+                {
+                    if (_w[i].z < nearestAheadZ) nearestAheadZ = _w[i].z;
+                }
+            }
+
+            float minSep = spawn != null ? spawn.minSeparationMeters : 60f;
+            float maxAllowedZ = nearestAheadZ < float.MaxValue ? (nearestAheadZ - minSep) : float.MaxValue;
+
+            if (bestSlot >= 0)
+            {
+                // If an approaching wave is already reasonably close (or can be smoothly nudged closer outside view/fade), ensure it's catchable
+                float targetCrestZ = focusZ - maxWaitDist;
+                float curCrestZ = _w[bestSlot].z + OceanSurface.Bend(_phys, focusX + _w[bestSlot].uShift);
+                if (bestDistBehind > maxWaitDist && _w[bestSlot].amp < 0.75f)
+                {
+                    float shift = targetCrestZ - curCrestZ;
+                    float candZ = Mathf.Min(_w[bestSlot].z + shift, maxAllowedZ);
+                    if (candZ > _w[bestSlot].z)
+                    {
+                        _w[bestSlot].z = candZ;
+                        _w[bestSlot].peel = focusX - 14f;
+                        _w[bestSlot].amp = Mathf.Max(_w[bestSlot].amp, minAmp);
+                        WritePhysicsFrame();
+                        _prev.CopyWave(_phys, bestSlot);
+                    }
+                }
+                else if (_w[bestSlot].amp < minAmp)
+                {
+                    _w[bestSlot].amp = minAmp;
+                }
+                return bestSlot;
+            }
+
+            // No wave behind rider yet: spawn next planned wave at maxWaitDist behind (clamped by minSep)
+            int freeSlot = -1;
+            for (int i = 0; i < MaxWaves; i++)
+            {
+                if (!_w[i].active) { freeSlot = i; break; }
+            }
+            if (freeSlot < 0) return -1;
+
+            if (!_hasPlanned)
+            {
+                _planned = _scheduler.Next();
+                _hasPlanned = true;
+            }
+            WaveSizeConfig cfg = spawn.GetSize(_planned.size);
+            if (cfg == null) return -1;
+            float speed = ocean.waveSpeed * cfg.speedScale;
+            float spawnZ = Mathf.Min(focusZ - maxWaitDist, maxAllowedZ);
+            Spawn(freeSlot, spawnZ, cfg, speed, false);
+            _w[freeSlot].peel = focusX - 14f;
+            _w[freeSlot].amp = Mathf.Max(_w[freeSlot].amp, minAmp);
+            _hasPlanned = false;
+            WritePhysicsFrame();
+            _prev.CopyWave(_phys, freeSlot);
+            return freeSlot;
+        }
     }
 }

@@ -52,6 +52,13 @@ namespace AlonRider.Rider
         private bool _handsInit;
         private bool _externalLeftHand;
         private Vector3 _externalLeftHandPosWS;
+        private float _externalLeftHandWeight = 1f;
+        private bool _externalRightHand;
+        private Vector3 _externalRightHandPosWS;
+        private float _externalRightHandWeight = 1f;
+        private float _paddlePhase;
+        private float _paddleIntensity;
+        private float? _footWeightOverride;
 
         public bool Goofy { get { return _goofy; } }
 
@@ -108,6 +115,31 @@ namespace AlonRider.Rider
         {
             _externalLeftHand = active;
             _externalLeftHandPosWS = worldPos;
+            _externalLeftHandWeight = 1f;
+        }
+
+        /// <summary>Part 5 hook: drives both hands independently (used for hand-over-hand Verlet leash pull and mount).</summary>
+        public void SetExternalHandTargets(bool active, Vector3 leftWorldPos, float leftWeight, Vector3 rightWorldPos, float rightWeight)
+        {
+            _externalLeftHand = active;
+            _externalLeftHandPosWS = leftWorldPos;
+            _externalLeftHandWeight = Mathf.Clamp01(leftWeight);
+            _externalRightHand = active;
+            _externalRightHandPosWS = rightWorldPos;
+            _externalRightHandWeight = Mathf.Clamp01(rightWeight);
+        }
+
+        /// <summary>Part 5 hook: animates alternating prone paddle strokes along the surfboard rails.</summary>
+        public void SetPaddleMotion(float phaseRad, float intensity)
+        {
+            _paddlePhase = phaseRad;
+            _paddleIntensity = Mathf.Clamp01(intensity);
+        }
+
+        /// <summary>Part 5 hook: overrides foot IK weight (e.g. smooth 0..1 ramp during PopUp).</summary>
+        public void SetFootIkWeightOverride(float? weight)
+        {
+            _footWeightOverride = weight.HasValue ? Mathf.Clamp01(weight.Value) : (float?)null;
         }
 
         public void SnapHands()
@@ -145,7 +177,8 @@ namespace AlonRider.Rider
                 : (!onBoard ? 0f
                 : (airborne ? config.footIkWeightAir : config.footIkWeightGrounded));
 
-            if (poseOverride == RiderPoseOverride.PronePaddle) targetFootW = 0f;
+            if (poseOverride == RiderPoseOverride.PronePaddle || poseOverride == RiderPoseOverride.MountProne) targetFootW = 0f;
+            if (_footWeightOverride.HasValue) targetFootW = _footWeightOverride.Value;
 
             _footWeight = MoveWeight(_footWeight, targetFootW, 12f, dt);
 
@@ -278,17 +311,40 @@ namespace AlonRider.Rider
                 }
             }
 
-            // External leash pull override (Part 5)
-            if (_externalLeftHand)
+            // Alternating prone paddle arm strokes (Part 5)
+            if (poseOverride == RiderPoseOverride.PronePaddle && !_externalLeftHand && !_externalRightHand)
             {
-                wantLeftWS = _externalLeftHandPosWS;
-                targetLW = 1f;
+                float amp = Mathf.Lerp(0.18f, 0.34f, _paddleIntensity);
+                float lAng = _paddlePhase;
+                float rAng = _paddlePhase + Mathf.PI;
+                // Orbit hands beside rails: reach forward (+Z), dip into water (-Y), pull back (-Z)
+                Vector3 lLocal = new Vector3(-0.44f, 0.04f + Mathf.Sin(lAng) * 0.24f, 0.25f + Mathf.Cos(lAng) * amp);
+                Vector3 rLocal = new Vector3(0.44f, 0.04f + Mathf.Sin(rAng) * 0.24f, 0.25f + Mathf.Cos(rAng) * amp);
+                wantLeftWS = deckTransform.TransformPoint(lLocal);
+                wantRightWS = deckTransform.TransformPoint(rLocal);
+                targetLW = 0.92f;
+                targetRW = 0.92f;
             }
-            else if (fallen || poseOverride == RiderPoseOverride.PronePaddle || poseOverride == RiderPoseOverride.Swim || poseOverride == RiderPoseOverride.PopUp)
+            else
             {
-                // Let Animator clips control arms directly during bail / paddle / swim / pop-up
-                targetLW = 0f;
-                targetRW = 0f;
+                // External leash pull / mount hand overrides (Part 5)
+                if (_externalLeftHand)
+                {
+                    wantLeftWS = _externalLeftHandPosWS;
+                    targetLW = _externalLeftHandWeight;
+                }
+                if (_externalRightHand)
+                {
+                    wantRightWS = _externalRightHandPosWS;
+                    targetRW = _externalRightHandWeight;
+                }
+                if (!_externalLeftHand && !_externalRightHand &&
+                    (fallen || poseOverride == RiderPoseOverride.Swim || poseOverride == RiderPoseOverride.PopUp))
+                {
+                    // Let Animator clips control arms directly during bail / swim / pop-up
+                    targetLW = 0f;
+                    targetRW = 0f;
+                }
             }
 
             _leftHandWeight = MoveWeight(_leftHandWeight, targetLW, config.grabBlendRate, dt);

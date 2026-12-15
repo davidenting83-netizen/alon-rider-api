@@ -13,7 +13,8 @@ namespace AlonRider.Rider
         PopUp = 3,
         Swim = 4,
         LeashPull = 5,
-        BackflipTuck = 6
+        BackflipTuck = 6,
+        MountProne = 7
     }
 
     /// <summary>
@@ -97,11 +98,14 @@ namespace AlonRider.Rider
         private RiderFallState _lastFall;
         private int _lastTeleportCount = -1;
         private bool _subscribed;
+        private bool _externalWipeControl;
+        private bool _externalSuppressedAutoBail;
 
         public RiderVisualConfig VisualConfig { get { return visualConfig; } }
         public Animator Animator { get { return animator; } }
         public RiderProceduralRig ProceduralRig { get { return proceduralRig; } }
         public SurfboardAnchors BoardAnchors { get { return boardAnchors; } }
+        public RiderLeash Leash { get { return leash; } }
         public Transform CharacterRoot { get { return characterRoot; } }
         public float Wetness { get { return _wetness; } }
         public bool IsWiping { get { return _wiping; } }
@@ -210,6 +214,17 @@ namespace AlonRider.Rider
             if (leash != null) leash.SetAnkleAnchor(ActiveAnkleLeashAnchor);
         }
 
+        /// <summary>Part 5 recovery sets true so RecoveryController owns ragdoll/board physics instead of Part 4 simple detach.</summary>
+        public bool ExternalWipeControl
+        {
+            get { return _externalWipeControl; }
+            set
+            {
+                _externalWipeControl = value;
+                if (value && _wiping) EndWipe();
+            }
+        }
+
         /// <summary>Part 5 recovery / Part 6 menu pose override (None returns to normal surfing state machine).</summary>
         public void SetPoseOverride(RiderPoseOverride pose, bool suppressAutoBail = false)
         {
@@ -217,7 +232,8 @@ namespace AlonRider.Rider
             _suppressAutoBail = suppressAutoBail;
             if (pose != RiderPoseOverride.None && _wiping && suppressAutoBail)
                 EndWipe();
-            if (animator != null) animator.SetInteger(HashPoseOverride, (int)pose);
+            int animId = pose == RiderPoseOverride.MountProne ? (int)RiderPoseOverride.PronePaddle : (int)pose;
+            if (animator != null) animator.SetInteger(HashPoseOverride, animId);
         }
 
         /// <summary>Part 5 backflip hook: rotates rider + board together and enters BackflipTuck.</summary>
@@ -233,6 +249,24 @@ namespace AlonRider.Rider
         public void SetLeashPullHandTarget(Vector3 worldPos, bool active)
         {
             if (proceduralRig != null) proceduralRig.SetExternalLeftHandTarget(worldPos, active);
+        }
+
+        /// <summary>Part 5 hook: drives both hands independently for Verlet leash hand-over-hand pulling.</summary>
+        public void SetExternalHandTargets(bool active, Vector3 leftWorldPos, float leftWeight, Vector3 rightWorldPos, float rightWeight)
+        {
+            if (proceduralRig != null) proceduralRig.SetExternalHandTargets(active, leftWorldPos, leftWeight, rightWorldPos, rightWeight);
+        }
+
+        /// <summary>Part 5 hook: drives alternating prone paddle arm IK phase and stroke intensity.</summary>
+        public void SetPaddleMotion(float phaseRad, float intensity)
+        {
+            if (proceduralRig != null) proceduralRig.SetPaddleMotion(phaseRad, intensity);
+        }
+
+        /// <summary>Part 5 hook: overrides foot IK weight (0 prone, 0..1 smooth pop-up ramp).</summary>
+        public void SetFootIkWeightOverride(float? weight)
+        {
+            if (proceduralRig != null) proceduralRig.SetFootIkWeightOverride(weight);
         }
 
         /// <summary>Override automatic wetness (null restores automatic water/air wetness).</summary>
@@ -260,7 +294,7 @@ namespace AlonRider.Rider
 
         private void HandleWipeout(RiderFallState fall)
         {
-            if (_suppressAutoBail) return;
+            if (_suppressAutoBail || _externalWipeControl) return;
             _wetness = 1f;
             if (!_wiping && view != null)
             {
@@ -303,18 +337,21 @@ namespace AlonRider.Rider
             float simTime = RiderInterpolation.Lerp(a.time, b.time, alpha);
 
             bool fallen = b.fall != RiderFallState.Ok && !_suppressAutoBail;
-            if (fallen && !_wiping)
+            if (!_externalWipeControl)
             {
-                Vector3 vel = new Vector3(b.u, 0f, b.w + b.carry * rider.LastWave.speed);
-                BeginWipe(view.VisualPosition + Vector3.up * 0.85f, vel);
-            }
-            else if (!fallen && _wiping)
-            {
-                EndWipe();
-            }
+                if (fallen && !_wiping)
+                {
+                    Vector3 vel = new Vector3(b.u, 0f, b.w + b.carry * rider.LastWave.speed);
+                    BeginWipe(view.VisualPosition + Vector3.up * 0.85f, vel);
+                }
+                else if (!fallen && _wiping)
+                {
+                    EndWipe();
+                }
 
-            if (_wiping)
-                UpdateWipe(dt);
+                if (_wiping)
+                    UpdateWipe(dt);
+            }
 
             // ---- Smoothed parameters
             bool launchReady = !fallen && RiderSim.CanLaunch(b, rider.Config);
@@ -339,6 +376,8 @@ namespace AlonRider.Rider
             bool airTuck = b.air && b.airT >= visualConfig.airTuckDelay;
             bool grabbing = !fallen && b.air && b.grabbing;
 
+            int animPoseId = _poseOverride == RiderPoseOverride.MountProne ? (int)RiderPoseOverride.PronePaddle : (int)_poseOverride;
+
             // ---- Animator parameters (zero allocations)
             if (animator != null)
             {
@@ -351,8 +390,8 @@ namespace AlonRider.Rider
                 animator.SetBool(HashInTube, _tubeWeight > 0.2f);
                 animator.SetBool(HashBackflip, _backflipActive || _poseOverride == RiderPoseOverride.BackflipTuck);
                 animator.SetFloat(HashStumble, _stumbleWeight);
-                animator.SetBool(HashBail, fallen);
-                animator.SetInteger(HashPoseOverride, (int)_poseOverride);
+                animator.SetBool(HashBail, fallen && !_externalWipeControl);
+                animator.SetInteger(HashPoseOverride, animPoseId);
                 animator.SetBool(HashGoofy, _goofy);
                 animator.SetFloat(HashVerticalVel, vy);
             }
@@ -465,7 +504,8 @@ namespace AlonRider.Rider
         private void UpdateBlobShadow()
         {
             if (blobShadowRenderer == null || !blobShadowRenderer.gameObject.activeSelf || !OceanSurface.IsReady) return;
-            Vector3 p = _wiping && characterRoot != null ? characterRoot.position : view.VisualPosition;
+            bool detached = _wiping || (_externalWipeControl && characterRoot != null && (view == null || characterRoot.parent != view.Deck));
+            Vector3 p = detached && characterRoot != null ? characterRoot.position : view.VisualPosition;
             float3 n;
             float wy = OceanSurface.GetSurface(OceanSurface.Render, p.x, p.z, out n);
             float height = Mathf.Max(0f, p.y - wy);

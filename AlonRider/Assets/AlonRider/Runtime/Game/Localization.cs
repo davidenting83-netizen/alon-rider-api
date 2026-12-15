@@ -113,7 +113,15 @@ namespace AlonRider.Game
         // ---- one-time tips
         TipControls,
         TipChill,
-        TipScore
+        TipScore,
+
+        // ---- Part 5 recovery prompts
+        RecoveryPullHint,
+        RecoveryMountHint,
+        RecoveryPaddleHint,
+        RecoveryAutoPaddleHint,
+        RecoveryCaughtWave,
+        RecoveryPopUp
     }
 
     /// <summary>
@@ -260,6 +268,14 @@ namespace AlonRider.Game
             t[(int)Str.TipControls] = "I-drag ang screen para lumiko. TALON para tumalon, PUMP para bumilis.";
             t[(int)Str.TipChill] = "Chill: walang puntos. Idiin ang PUMP kahit saan para bumilis.";
             t[(int)Str.TipScore] = "Score: mag-trick, bumuo ng combo at tapusin ang Hamon. 3 ang buhay mo.";
+
+            // Part 5 recovery prompts
+            t[(int)Str.RecoveryPullHint] = "Hila! (I-tap para bilisan)";
+            t[(int)Str.RecoveryMountHint] = "Sampa sa board...";
+            t[(int)Str.RecoveryPaddleHint] = "Sagwan! (PUMP para bumilis)";
+            t[(int)Str.RecoveryAutoPaddleHint] = "Sagwan (Auto-paddle)";
+            t[(int)Str.RecoveryCaughtWave] = "Huli mo!";
+            t[(int)Str.RecoveryPopUp] = "Tayo!";
             return t;
         }
 

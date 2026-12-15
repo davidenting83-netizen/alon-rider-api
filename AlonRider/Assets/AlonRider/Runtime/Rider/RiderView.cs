@@ -30,6 +30,11 @@ namespace AlonRider.Rider
         private int _lastTeleportStep = -1;
         private int _wipeSeed;
         private RiderFallState _lastFall;
+        private bool _externalBoardPose;
+        private Vector3 _extBoardPos;
+        private Quaternion _extBoardRot;
+        private Quaternion _extDeckLocalRot;
+        private float _extYaw;
 
         private bool _goofy;
 
@@ -81,6 +86,27 @@ namespace AlonRider.Rider
             _backflipPitchDeg = degrees;
         }
 
+        /// <summary>Part 5 recovery hook: lets RecoveryController drive floating/paddling board pose seamlessly.</summary>
+        public void SetRecoveryBoardPose(Vector3 worldPos, Quaternion boardRot, Quaternion deckLocalRot, float yawRad)
+        {
+            _externalBoardPose = true;
+            _extBoardPos = worldPos;
+            _extBoardRot = boardRot;
+            _extDeckLocalRot = deckLocalRot;
+            _extYaw = yawRad;
+        }
+
+        /// <summary>Clears external recovery board override and snaps the angular spring to avoid jump on PopUp handoff.</summary>
+        public void ClearRecoveryBoardPose()
+        {
+            if (!_externalBoardPose) return;
+            _externalBoardPose = false;
+            _spring.Snap(_extBoardRot);
+            _roll = 0f;
+            _tumbleRoll = 0f;
+            _tumblePitch = 0f;
+        }
+
         private void Awake()
         {
             if (rider == null) rider = RiderFind.First<RiderController>();
@@ -108,6 +134,16 @@ namespace AlonRider.Rider
 
         private void Update()
         {
+            if (_externalBoardPose)
+            {
+                if (board != null) board.SetPositionAndRotation(_extBoardPos, _extBoardRot);
+                if (deck != null) deck.localRotation = _extDeckLocalRot;
+                VisualPosition = _extBoardPos;
+                VisualYaw = _extYaw;
+                _lastFall = rider != null ? rider.State.fall : RiderFallState.Ok;
+                return;
+            }
+
             if (rider == null || !rider.IsReady || !OceanSurface.IsReady) return;
             RiderConfig c = rider.Config;
             RiderState a = rider.PreviousState, b = rider.State;

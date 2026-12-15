@@ -28,6 +28,7 @@ namespace AlonRider.Game
         [SerializeField] private RiderTestCamera cameraRig;
         [SerializeField] private RiderSlowMotion slowMotion;
         [SerializeField] private WaveManager waves;
+        [SerializeField] private RecoveryController recovery;
 
         private readonly GameStateMachine _sm = new GameStateMachine();
         private ScoreSystem _score;
@@ -94,8 +95,16 @@ namespace AlonRider.Game
         public TextBuffer GoalText { get; private set; }
         public int GoalVersion { get; private set; }
 
-        /// <summary>0..1 black overlay from the rider (respawn fade). 0 outside a run.</summary>
-        public float FadeAlpha { get { return _sm.IsRunning && rider != null ? rider.ScreenFade : 0f; } }
+        /// <summary>0..1 black overlay from the rider (respawn fade). 0 outside a run or during Part 5 URP underwater recovery.</summary>
+        public float FadeAlpha
+        {
+            get
+            {
+                if (!_sm.IsRunning || rider == null) return 0f;
+                if (recovery != null && recovery.IsRecovering) return 0f;
+                return rider.ScreenFade;
+            }
+        }
 
         /// <summary>This run beat the best score that was saved when it started (valid on the game over screen).</summary>
         public bool NewBest { get { return _newBest; } }
@@ -116,6 +125,8 @@ namespace AlonRider.Game
             if (cameraRig == null) cameraRig = Find<RiderTestCamera>();
             if (slowMotion == null) slowMotion = Find<RiderSlowMotion>();
             if (waves == null) waves = Find<WaveManager>();
+            if (recovery == null) recovery = Find<RecoveryController>();
+            if (recovery != null) recovery.MarkDrivenByGameManager();
 
             PopupText = new TextBuffer(96);
             GoalText = new TextBuffer(96);
@@ -169,29 +180,47 @@ namespace AlonRider.Game
 
         private void Subscribe(bool on)
         {
-            if (rider == null || on == _subscribed) return;
+            if (on == _subscribed) return;
             _subscribed = on;
-            if (on)
+            if (rider != null)
             {
-                rider.OnTrickDetailed += OnRiderTrick;
-                rider.OnTubeStart += OnRiderTubeStart;
-                rider.OnTubeTime += OnRiderTubeTime;
-                rider.OnLandDetailed += OnRiderLand;
-                rider.OnWipeout += OnRiderWipeout;
-                rider.OnRespawn += OnRiderRespawn;
-                rider.OnRespawnDue += OnRiderRespawnDue;
-                rider.OnTakeoff += OnRiderTakeoff;
+                if (on)
+                {
+                    rider.OnTrickDetailed += OnRiderTrick;
+                    rider.OnTubeStart += OnRiderTubeStart;
+                    rider.OnTubeTime += OnRiderTubeTime;
+                    rider.OnLandDetailed += OnRiderLand;
+                    rider.OnWipeout += OnRiderWipeout;
+                    rider.OnRespawn += OnRiderRespawn;
+                    rider.OnRespawnDue += OnRiderRespawnDue;
+                    rider.OnTakeoff += OnRiderTakeoff;
+                }
+                else
+                {
+                    rider.OnTrickDetailed -= OnRiderTrick;
+                    rider.OnTubeStart -= OnRiderTubeStart;
+                    rider.OnTubeTime -= OnRiderTubeTime;
+                    rider.OnLandDetailed -= OnRiderLand;
+                    rider.OnWipeout -= OnRiderWipeout;
+                    rider.OnRespawn -= OnRiderRespawn;
+                    rider.OnRespawnDue -= OnRiderRespawnDue;
+                    rider.OnTakeoff -= OnRiderTakeoff;
+                }
             }
-            else
+            if (recovery != null)
             {
-                rider.OnTrickDetailed -= OnRiderTrick;
-                rider.OnTubeStart -= OnRiderTubeStart;
-                rider.OnTubeTime -= OnRiderTubeTime;
-                rider.OnLandDetailed -= OnRiderLand;
-                rider.OnWipeout -= OnRiderWipeout;
-                rider.OnRespawn -= OnRiderRespawn;
-                rider.OnRespawnDue -= OnRiderRespawnDue;
-                rider.OnTakeoff -= OnRiderTakeoff;
+                if (on)
+                {
+                    recovery.OnGameOverDue += OnRecoveryGameOverDue;
+                    recovery.OnWaveCaught += OnRecoveryWaveCaught;
+                    recovery.OnRecoveryComplete += OnRecoveryComplete;
+                }
+                else
+                {
+                    recovery.OnGameOverDue -= OnRecoveryGameOverDue;
+                    recovery.OnWaveCaught -= OnRecoveryWaveCaught;
+                    recovery.OnRecoveryComplete -= OnRecoveryComplete;
+                }
             }
         }
 
@@ -222,10 +251,10 @@ namespace AlonRider.Game
             if (_sm.IsRunning && rider != null && rider.IsReady)
             {
                 float dt = Time.unscaledDeltaTime;
-                if (_sm.State == GameState.Playing)
+                if (_sm.State == GameState.Playing || _sm.State == GameState.Recovering)
                 {
                     if (_popupTimer > 0f) _popupTimer -= dt;
-                    if (_tipTimer > 0f)
+                    if (_sm.State == GameState.Playing && _tipTimer > 0f)
                     {
                         _tipTimer -= dt;
                         if (_tipTimer <= 0f) NextTip();
@@ -233,7 +262,8 @@ namespace AlonRider.Game
                 }
                 RiderState s = rider.State;
                 UpdateStatus(in s);
-                _popupShown = _popupTimer > 0f && s.fall == RiderFallState.Ok;
+                bool catchOrUp = recovery != null && recovery.IsRecovering && recovery.Phase >= RecoveryPhase.Catch;
+                _popupShown = _popupTimer > 0f && (s.fall == RiderFallState.Ok || catchOrUp);
                 RefreshGoal();
                 _save.Tick(Time.unscaledTimeAsDouble, !s.air);
             }
@@ -252,12 +282,49 @@ namespace AlonRider.Game
                 StatusLine = Str.None;
                 return;
             }
-            StatusResult r = StatusResolver.Resolve(_mode, s.fall, s.air, RiderSim.CanLaunch(s, rider.Config), s.rel, s.d);
-            Str line = r.text;
-            StatusTone tone = r.tone;
 
-            // prototype order: fall message > popup > airborne (empty) > guidance. The popup has its own label, so the guidance just steps aside.
-            if (s.fall == RiderFallState.Ok && _popupTimer > 0f) line = Str.None;
+            Str line;
+            StatusTone tone;
+            if (_sm.State == GameState.Recovering && recovery != null && recovery.IsRecovering)
+            {
+                switch (recovery.Phase)
+                {
+                    case RecoveryPhase.LeashPull:
+                        line = Str.RecoveryPullHint;
+                        tone = StatusTone.Normal;
+                        break;
+                    case RecoveryPhase.Mount:
+                        line = Str.RecoveryMountHint;
+                        tone = StatusTone.Normal;
+                        break;
+                    case RecoveryPhase.Paddle:
+                        line = Settings.assist ? Str.RecoveryAutoPaddleHint : Str.RecoveryPaddleHint;
+                        tone = StatusTone.Normal;
+                        break;
+                    case RecoveryPhase.Catch:
+                        line = Str.RecoveryCaughtWave;
+                        tone = StatusTone.Good;
+                        break;
+                    case RecoveryPhase.PopUp:
+                        line = Str.RecoveryPopUp;
+                        tone = StatusTone.Good;
+                        break;
+                    default:
+                        StatusResult recFall = StatusResolver.Resolve(_mode, s.fall, false, false, 0f, 0f);
+                        line = recFall.text;
+                        tone = recFall.tone;
+                        break;
+                }
+            }
+            else
+            {
+                StatusResult r = StatusResolver.Resolve(_mode, s.fall, s.air, RiderSim.CanLaunch(s, rider.Config), s.rel, s.d);
+                line = r.text;
+                tone = r.tone;
+
+                // prototype order: fall message > popup > airborne (empty) > guidance. The popup has its own label, so the guidance just steps aside.
+                if (s.fall == RiderFallState.Ok && _popupTimer > 0f) line = Str.None;
+            }
 
             if (line != _lastStatus)
             {
@@ -333,6 +400,8 @@ namespace AlonRider.Game
             _lastHintTime = -1000f;
             _goalBuiltVersion = -1;
 
+            if (recovery != null) recovery.CancelRecoveryImmediate();
+
             if (rider != null)
             {
                 rider.AutoRespawn = false;
@@ -386,6 +455,7 @@ namespace AlonRider.Game
 
         private void EnterDemo()
         {
+            if (recovery != null) recovery.CancelRecoveryImmediate();
             if (rider == null) return;
             ClearPopup();
             _suppressRespawn = true;
@@ -618,17 +688,41 @@ namespace AlonRider.Game
             if (r.text != Str.None) Say(r.text);
             Haptics.Pulse(HapticKind.Heavy);
             FlushSave();
+
+            if (recovery != null && recovery.enabled)
+                recovery.BeginRecovery(fall, _mode == GameMode.Score && _score.IsOutOfLives);
         }
 
         private void OnRiderRespawnDue()
         {
             if (_sm.State == GameState.Recovering)
             {
+                if (recovery != null && recovery.IsRecovering) return; // RecoveryController drives recovery cycle + Game Over after Surface
                 if (_mode == GameMode.Score && _score.IsOutOfLives) { EndGame(); return; }
                 rider.Respawn();                // raises OnRespawn, which moves Recovering to Playing
                 return;
             }
             if (_sm.State == GameState.MainMenu) rider.Respawn();     // the demo rider keeps going behind the menu
+        }
+
+        private void OnRecoveryGameOverDue()
+        {
+            if (_sm.State == GameState.Recovering)
+                EndGame();
+        }
+
+        private void OnRecoveryWaveCaught()
+        {
+            if (_sm.State != GameState.Recovering) return;
+            TextBuffer b = BeginPopup(2, StatusTone.Good);
+            if (b != null) { b.Append(Loc.Get(Str.RecoveryCaughtWave)); PopupVersion++; }
+            Haptics.Pulse(HapticKind.Light);
+        }
+
+        private void OnRecoveryComplete()
+        {
+            if (_sm.State == GameState.Recovering)
+                _sm.TryGo(GameState.Playing);
         }
 
         private void OnRiderRespawn()

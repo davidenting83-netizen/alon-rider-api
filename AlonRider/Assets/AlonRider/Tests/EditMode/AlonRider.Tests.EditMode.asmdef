@@ -10,7 +10,8 @@
         "UnityEditor.TestRunner",
         "AlonRider.Rider",
         "AlonRider.Game",
-        "AlonRider.UI"
+        "AlonRider.UI",
+        "Unity.Animation.Rigging"
     ],
     "includePlatforms": [
         "Editor"

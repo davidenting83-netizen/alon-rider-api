@@ -1,0 +1,335 @@
+using UnityEngine;
+using UnityEngine.Animations.Rigging;
+
+namespace AlonRider.Rider
+{
+    /// <summary>
+    /// Drives Animation Rigging constraints (TwoBoneIK for feet &amp; hands, MultiAim for head/eyes,
+    /// MultiRotation for spine twist) plus procedural surf body mechanics (knee compression, pump weight shift,
+    /// hard-turn arm open, sketchy windmill, breathing &amp; sway).
+    /// Runs in Update at execution order -14 (after RiderAnimator at -15, BEFORE Animator + RigBuilder evaluate)
+    /// so feet stay planted on the surfboard with zero 1-frame lag.
+    /// </summary>
+    [DefaultExecutionOrder(-14)]
+    public sealed class RiderProceduralRig : MonoBehaviour
+    {
+        [Header("Animation Rigging Constraints")]
+        [SerializeField] private RigBuilder rigBuilder;
+        [SerializeField] private Rig mainRig;
+        [SerializeField] private TwoBoneIKConstraint leftFootIK;
+        [SerializeField] private TwoBoneIKConstraint rightFootIK;
+        [SerializeField] private TwoBoneIKConstraint leftHandIK;
+        [SerializeField] private TwoBoneIKConstraint rightHandIK;
+        [SerializeField] private MultiAimConstraint headAim;
+        [SerializeField] private MultiAimConstraint eyeAim;
+        [SerializeField] private MultiRotationConstraint spineTwist;
+
+        [Header("IK Target Transforms")]
+        [SerializeField] private Transform leftFootTarget;
+        [SerializeField] private Transform rightFootTarget;
+        [SerializeField] private Transform leftFootHint;
+        [SerializeField] private Transform rightFootHint;
+        [SerializeField] private Transform leftHandTarget;
+        [SerializeField] private Transform rightHandTarget;
+        [SerializeField] private Transform headLookTarget;
+        [SerializeField] private Transform spineTwistTarget;
+
+        [Header("Board & References")]
+        [SerializeField] private Transform characterRoot;
+        [SerializeField] private SurfboardAnchors boardAnchors;
+        [SerializeField] private RiderVisualConfig config;
+
+        private bool _goofy;
+        private float _rigWeight = 1f;
+        private float _footWeight = 1f;
+        private float _leftHandWeight;
+        private float _rightHandWeight;
+        private float _headWeight = 0.85f;
+        private float _spineWeight = 0.78f;
+
+        private Vector3 _leftHandPosWS;
+        private Vector3 _rightHandPosWS;
+        private bool _handsInit;
+        private bool _externalLeftHand;
+        private Vector3 _externalLeftHandPosWS;
+
+        public bool Goofy { get { return _goofy; } }
+
+        public void BindRigReferences(
+            RigBuilder builder,
+            Rig rig,
+            TwoBoneIKConstraint lFoot,
+            TwoBoneIKConstraint rFoot,
+            TwoBoneIKConstraint lHand,
+            TwoBoneIKConstraint rHand,
+            MultiAimConstraint head,
+            MultiAimConstraint eyes,
+            MultiRotationConstraint spine,
+            Transform lFootT,
+            Transform rFootT,
+            Transform lFootH,
+            Transform rFootH,
+            Transform lHandT,
+            Transform rHandT,
+            Transform lookT,
+            Transform spineT,
+            Transform charRoot,
+            SurfboardAnchors anchors,
+            RiderVisualConfig visualConfig)
+        {
+            rigBuilder = builder;
+            mainRig = rig;
+            leftFootIK = lFoot;
+            rightFootIK = rFoot;
+            leftHandIK = lHand;
+            rightHandIK = rHand;
+            headAim = head;
+            eyeAim = eyes;
+            spineTwist = spine;
+            leftFootTarget = lFootT;
+            rightFootTarget = rFootT;
+            leftFootHint = lFootH;
+            rightFootHint = rFootH;
+            leftHandTarget = lHandT;
+            rightHandTarget = rHandT;
+            headLookTarget = lookT;
+            spineTwistTarget = spineT;
+            characterRoot = charRoot;
+            boardAnchors = anchors;
+            config = visualConfig;
+        }
+
+        public void SetStance(bool goofy)
+        {
+            _goofy = goofy;
+        }
+
+        public void SetExternalLeftHandTarget(Vector3 worldPos, bool active)
+        {
+            _externalLeftHand = active;
+            _externalLeftHandPosWS = worldPos;
+        }
+
+        public void SnapHands()
+        {
+            _handsInit = false;
+        }
+
+        /// <summary>
+        /// Called by RiderAnimator in Update (-15) so all targets are up to date before Animator/RigBuilder runs.
+        /// Zero GC allocations.
+        /// </summary>
+        public void EvaluatePose(
+            float dt,
+            float simTime,
+            float crouch,
+            float lean,
+            float speed,
+            float yawRad,
+            bool airborne,
+            bool grabbing,
+            float tubeWeight,
+            float stumbleWeight,
+            bool fallen,
+            RiderPoseOverride poseOverride,
+            Transform deckTransform)
+        {
+            if (config == null || deckTransform == null) return;
+
+            bool onBoard = !fallen &&
+                           poseOverride != RiderPoseOverride.Swim &&
+                           poseOverride != RiderPoseOverride.LeashPull;
+
+            // ---- 1. Foot IK locked onto board foot sockets (Regular vs Goofy)
+            float targetFootW = fallen ? config.footIkWeightBail
+                : (!onBoard ? 0f
+                : (airborne ? config.footIkWeightAir : config.footIkWeightGrounded));
+
+            if (poseOverride == RiderPoseOverride.PronePaddle) targetFootW = 0f;
+
+            _footWeight = MoveWeight(_footWeight, targetFootW, 12f, dt);
+
+            if (boardAnchors != null && leftFootTarget != null && rightFootTarget != null)
+            {
+                Transform frontT = _goofy ? boardAnchors.frontFootGoofy : boardAnchors.frontFootRegular;
+                Transform rearT = _goofy ? boardAnchors.rearFootGoofy : boardAnchors.rearFootRegular;
+
+                // Regular = Left foot front, Right foot rear. Goofy = Right foot front, Left foot rear.
+                Transform leftSrc = _goofy ? rearT : frontT;
+                Transform rightSrc = _goofy ? frontT : rearT;
+
+                Vector3 ankleUp = deckTransform.up * config.ankleHeightAboveDeck;
+                Vector3 kneePoleOffset = deckTransform.up * 0.42f + deckTransform.forward * 0.34f;
+                if (leftSrc != null)
+                {
+                    Vector3 lPos = leftSrc.position + ankleUp;
+                    leftFootTarget.SetPositionAndRotation(lPos, leftSrc.rotation);
+                    if (leftFootHint != null) leftFootHint.position = lPos + kneePoleOffset;
+                }
+                if (rightSrc != null)
+                {
+                    Vector3 rPos = rightSrc.position + ankleUp;
+                    rightFootTarget.SetPositionAndRotation(rPos, rightSrc.rotation);
+                    if (rightFootHint != null) rightFootHint.position = rPos + kneePoleOffset;
+                }
+            }
+
+            SetConstraintWeight(leftFootIK, _footWeight);
+            SetConstraintWeight(rightFootIK, _footWeight);
+
+            // ---- 2. Spine twist following rail lean
+            float stanceSign = _goofy ? -1f : 1f;
+            float targetSpineW = (fallen || poseOverride != RiderPoseOverride.None) ? 0f : config.spineTwistWeight;
+            _spineWeight = MoveWeight(_spineWeight, targetSpineW, 10f, dt);
+            if (spineTwistTarget != null && characterRoot != null)
+            {
+                float twistDeg = Mathf.Clamp(-lean * config.spineTwistMaxDeg + stanceSign * 14f, -45f, 45f);
+                spineTwistTarget.localRotation = Quaternion.Euler(0f, twistDeg, lean * 8f);
+            }
+            SetConstraintWeight(spineTwist, _spineWeight);
+
+            // ---- 3. Head / Eyes Look-At ahead of travel direction
+            float targetHeadW = fallen ? 0f : config.headLookWeight;
+            _headWeight = MoveWeight(_headWeight, targetHeadW, 8f, dt);
+            if (headLookTarget != null && characterRoot != null)
+            {
+                Vector3 fwdXZ = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+                Vector3 turnLook = deckTransform.right * (lean * 2.4f);
+                Vector3 headOrigin = characterRoot.position + characterRoot.up * 1.45f;
+                Vector3 aimPos = headOrigin + fwdXZ * config.headLookAheadDistance + turnLook;
+                if (airborne) aimPos.y -= 1.2f; // glance toward landing face
+                headLookTarget.position = aimPos;
+            }
+            SetConstraintWeight(headAim, _headWeight);
+            SetConstraintWeight(eyeAim, _headWeight);
+
+            // ---- 4. Hand IK: balance, hard turn open, windmill, grab rail, drag in tube, or leash pull
+            float hard = Mathf.Abs(lean);
+            float breath = Mathf.Sin(simTime * config.breathingFrequency) * config.breathingAmplitude;
+            float sway = Mathf.Sin(simTime * config.idleSwayFrequency) * config.idleSwayAmplitude * (1f - Mathf.Clamp01(speed / 8f));
+
+            Vector3 leadNeutral = config.leadHandNeutral;
+            Vector3 trailNeutral = config.trailHandNeutral;
+            if (_goofy)
+            {
+                leadNeutral.x = -leadNeutral.x;
+                trailNeutral.x = -trailNeutral.x;
+            }
+
+            // Balance offsets in deck local space
+            float openOut = hard * config.hardTurnArmOpen;
+            Vector3 leadLocal = leadNeutral + new Vector3(
+                stanceSign * openOut + sway,
+                -crouch * 0.22f + breath + (lean * stanceSign > 0f ? 0.14f * hard : -0.1f * hard),
+                -crouch * 0.06f);
+            Vector3 trailLocal = trailNeutral + new Vector3(
+                -stanceSign * openOut - sway,
+                -crouch * 0.20f - breath + (lean * stanceSign < 0f ? 0.16f * hard : -0.14f * hard),
+                -crouch * 0.04f);
+
+            // Windmill when sketchy / unbalanced
+            if (stumbleWeight > 0.01f && !fallen)
+            {
+                float wt = simTime * config.windmillSpeed;
+                float amp = config.windmillAmplitude * stumbleWeight;
+                leadLocal += new Vector3(Mathf.Cos(wt) * amp * 0.5f, Mathf.Sin(wt) * amp, Mathf.Cos(wt) * amp * 0.6f);
+                trailLocal += new Vector3(-Mathf.Cos(wt) * amp * 0.5f, -Mathf.Sin(wt) * amp, -Mathf.Cos(wt) * amp * 0.6f);
+            }
+
+            Vector3 wantLeftWS = deckTransform.TransformPoint(_goofy ? trailLocal : leadLocal);
+            Vector3 wantRightWS = deckTransform.TransformPoint(_goofy ? leadLocal : trailLocal);
+            float targetLW = config.handBalanceWeight;
+            float targetRW = config.handBalanceWeight;
+
+            // Tube trailing hand drag against wave wall (inside turn / crest side = +X in regular, -X in goofy)
+            if (tubeWeight > 0.02f && !fallen && onBoard)
+            {
+                Vector3 dragOff = config.tubeDragLocalOffset;
+                if (_goofy) dragOff.x = -dragOff.x;
+                Vector3 dragWS = deckTransform.TransformPoint(dragOff);
+                if (_goofy)
+                {
+                    wantLeftWS = Vector3.Lerp(wantLeftWS, dragWS, tubeWeight);
+                    targetLW = Mathf.Lerp(targetLW, config.handTubeDragWeight, tubeWeight);
+                }
+                else
+                {
+                    wantRightWS = Vector3.Lerp(wantRightWS, dragWS, tubeWeight);
+                    targetRW = Mathf.Lerp(targetRW, config.handTubeDragWeight, tubeWeight);
+                }
+            }
+
+            // Rail grab (front/inside hand grabs rail)
+            if (grabbing && boardAnchors != null && !fallen)
+            {
+                Transform railT = _goofy ? boardAnchors.grabRailLeft : boardAnchors.grabRailRight;
+                if (railT != null)
+                {
+                    if (_goofy)
+                    {
+                        wantLeftWS = railT.position;
+                        targetLW = config.handGrabWeight;
+                    }
+                    else
+                    {
+                        wantRightWS = railT.position;
+                        targetRW = config.handGrabWeight;
+                    }
+                }
+            }
+
+            // External leash pull override (Part 5)
+            if (_externalLeftHand)
+            {
+                wantLeftWS = _externalLeftHandPosWS;
+                targetLW = 1f;
+            }
+            else if (fallen || poseOverride == RiderPoseOverride.PronePaddle || poseOverride == RiderPoseOverride.Swim || poseOverride == RiderPoseOverride.PopUp)
+            {
+                // Let Animator clips control arms directly during bail / paddle / swim / pop-up
+                targetLW = 0f;
+                targetRW = 0f;
+            }
+
+            _leftHandWeight = MoveWeight(_leftHandWeight, targetLW, config.grabBlendRate, dt);
+            _rightHandWeight = MoveWeight(_rightHandWeight, targetRW, config.grabBlendRate, dt);
+
+            if (!_handsInit)
+            {
+                _leftHandPosWS = wantLeftWS;
+                _rightHandPosWS = wantRightWS;
+                _handsInit = true;
+            }
+            else
+            {
+                float k = 1f - Mathf.Exp(-14f * dt);
+                _leftHandPosWS = Vector3.Lerp(_leftHandPosWS, wantLeftWS, k);
+                _rightHandPosWS = Vector3.Lerp(_rightHandPosWS, wantRightWS, k);
+            }
+
+            if (leftHandTarget != null) leftHandTarget.position = _leftHandPosWS;
+            if (rightHandTarget != null) rightHandTarget.position = _rightHandPosWS;
+
+            SetConstraintWeight(leftHandIK, _leftHandWeight);
+            SetConstraintWeight(rightHandIK, _rightHandWeight);
+
+            if (mainRig != null)
+            {
+                float wantRig = fallen ? 0f : 1f;
+                _rigWeight = MoveWeight(_rigWeight, wantRig, 12f, dt);
+                mainRig.weight = _rigWeight;
+            }
+        }
+
+        private static float MoveWeight(float cur, float target, float rate, float dt)
+        {
+            if (dt <= 0f) return target;
+            return cur + (target - cur) * (1f - Mathf.Exp(-rate * dt));
+        }
+
+        private static void SetConstraintWeight(IRigConstraint c, float w)
+        {
+            if (c != null) c.weight = Mathf.Clamp01(w);
+        }
+    }
+}

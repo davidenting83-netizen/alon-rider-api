@@ -13,7 +13,8 @@
         "AlonRider.UI",
         "Unity.TextMeshPro",
         "Unity.ugui",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.Animation.Rigging"
     ],
     "includePlatforms": [
         "Editor"

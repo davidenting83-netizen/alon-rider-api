@@ -1,0 +1,5 @@
+{
+  "name": "Waveskating",
+  "description": "3D WebGL surfing and waveskating game with real-time ocean wave physics, Chill and Score modes, and voiceover feedback.",
+  "requestFramePermissions": []
+}

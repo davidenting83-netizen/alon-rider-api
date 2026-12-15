@@ -5,10 +5,11 @@ using AlonRider.Ocean;
 namespace AlonRider.Rider
 {
     /// <summary>
-    /// Draws the rider. Never touches the simulation: in LateUpdate it blends the previous and current fixed-step states with the
-    /// same alpha WaveManager uses for the water, samples the RENDER water frame for the board, and orients the board with a
-    /// damped spring (a little lag, a little overshoot).
-    /// Runs before cameras (execution order -20) so a chase camera in LateUpdate sees this frame's pose.
+    /// Draws the rider and board. Never touches the simulation: in Update (order -20, right after WaveManager.Update at -100)
+    /// it blends the previous and current fixed-step states with the same alpha WaveManager uses for the water,
+    /// samples the RENDER water frame for the board, and orients the board with a damped spring.
+    /// Running in Update ensures RiderAnimator (-15) and Animator/RigBuilder see the current frame's board pose
+    /// with zero 1-frame IK lag, while RiderTestCamera (LateUpdate +100) follows VisualPosition smoothly.
     /// </summary>
     [DefaultExecutionOrder(-20)]
     [DisallowMultipleComponent]
@@ -17,12 +18,14 @@ namespace AlonRider.Rider
         [SerializeField] private RiderController rider;
         [SerializeField, Tooltip("Moved and rotated every frame. Created when empty.")] private Transform board;
         [SerializeField, Tooltip("Child of the board that rolls with the rail. Created when empty.")] private Transform deck;
-        [SerializeField, Tooltip("Build the capsule + board placeholder meshes (Part 4 replaces them with the character).")] private bool buildPlaceholder = true;
+        [SerializeField, Tooltip("Part 4 character controller. Found in children when empty.")] private RiderAnimator characterAnimator;
+        [SerializeField, Tooltip("Build the capsule + board placeholder meshes only when no Part 4 characterAnimator is assigned.")] private bool buildPlaceholder = true;
 
         private RiderPlaceholder _placeholder;
         private AngularSpring _spring;
         private float _roll;
         private float _tumbleRoll, _tumblePitch;
+        private float _backflipPitchDeg;
         private float _crouch = 0.2f;
         private int _lastTeleportStep = -1;
         private int _wipeSeed;
@@ -31,8 +34,8 @@ namespace AlonRider.Rider
         private bool _goofy;
 
         /// <summary>
-        /// Stance (pause menu "Tindig"). Cosmetic: mirrors the deck left to right. The placeholder is symmetric, so nothing visible changes
-        /// until the Part 4 character exists; the physics never reads it.
+        /// Stance (pause menu "Tindig"). Cosmetic: Part 4 switches foot IK and body facing without negative-scaling
+        /// the humanoid mesh; Part 2 placeholder falls back to mirroring the deck.
         /// </summary>
         public bool Goofy
         {
@@ -42,15 +45,41 @@ namespace AlonRider.Rider
 
         private void ApplyStance()
         {
-            if (deck != null) deck.localScale = new Vector3(_goofy ? -1f : 1f, 1f, 1f);
+            if (characterAnimator != null)
+            {
+                if (deck != null) deck.localScale = Vector3.one;
+                characterAnimator.SetStance(_goofy);
+            }
+            else if (deck != null)
+            {
+                deck.localScale = new Vector3(_goofy ? -1f : 1f, 1f, 1f);
+            }
         }
 
         /// <summary>Visual board pose this frame (what a camera should follow).</summary>
         public Transform Board { get { return board; } }
+        /// <summary>Child deck transform that rolls with the rail and carries the character.</summary>
+        public Transform Deck { get { return deck; } }
+        public RiderAnimator CharacterAnimator { get { return characterAnimator; } }
         /// <summary>Interpolated position of the rider this frame.</summary>
         public Vector3 VisualPosition { get; private set; }
         public float VisualYaw { get; private set; }
         public RiderController Rider { get { return rider; } }
+
+        public void SetCharacterAnimator(RiderAnimator anim, Transform customBoard = null, Transform customDeck = null)
+        {
+            characterAnimator = anim;
+            if (customBoard != null) board = customBoard;
+            if (customDeck != null) deck = customDeck;
+            if (characterAnimator != null) buildPlaceholder = false;
+            ApplyStance();
+        }
+
+        /// <summary>Part 5 hook: pitches the deck (board + planted rider together) for backflips.</summary>
+        public void SetBackflipVisualPitch(float degrees)
+        {
+            _backflipPitchDeg = degrees;
+        }
 
         private void Awake()
         {
@@ -58,10 +87,17 @@ namespace AlonRider.Rider
             if (board == null) board = new GameObject("RiderBoard").transform;
             if (deck == null)
             {
-                deck = new GameObject("Deck").transform;
-                deck.SetParent(board, false);
+                Transform existingDeck = board.Find("Deck");
+                if (existingDeck != null) deck = existingDeck;
+                else
+                {
+                    deck = new GameObject("Deck").transform;
+                    deck.SetParent(board, false);
+                }
             }
-            if (buildPlaceholder && deck.childCount == 0)
+            if (characterAnimator == null) characterAnimator = GetComponentInChildren<RiderAnimator>(true);
+
+            if (characterAnimator == null && buildPlaceholder && deck.childCount == 0)
             {
                 _placeholder = GetComponent<RiderPlaceholder>();
                 if (_placeholder == null) _placeholder = gameObject.AddComponent<RiderPlaceholder>();
@@ -70,7 +106,7 @@ namespace AlonRider.Rider
             ApplyStance();
         }
 
-        private void LateUpdate()
+        private void Update()
         {
             if (rider == null || !rider.IsReady || !OceanSurface.IsReady) return;
             RiderConfig c = rider.Config;
@@ -137,14 +173,17 @@ namespace AlonRider.Rider
             _roll += (-lean * c.railRoll - _roll) * (1f - Mathf.Exp(-c.railRollRate * dt));
 
             board.SetPositionAndRotation(new Vector3(x, y, z), _spring.rotation);
-            deck.localRotation = Quaternion.Euler(_tumblePitch * Mathf.Rad2Deg, 0f, (_roll + _tumbleRoll) * Mathf.Rad2Deg);
+            deck.localRotation = Quaternion.Euler(
+                _tumblePitch * Mathf.Rad2Deg + _backflipPitchDeg,
+                0f,
+                (_roll + _tumbleRoll) * Mathf.Rad2Deg);
             // Unity is left-handed: a negative roll about +Z dips the right rail, which is the inside of a turn with +lean.
 
             VisualPosition = new Vector3(x, y, z);
             VisualYaw = yaw;
 
-            // ---- placeholder rig
-            if (_placeholder != null)
+            // ---- placeholder rig (only active when Part 4 characterAnimator is not present)
+            if (characterAnimator == null && _placeholder != null)
             {
                 if (fallen && !_lastFallWasFallen())
                 {

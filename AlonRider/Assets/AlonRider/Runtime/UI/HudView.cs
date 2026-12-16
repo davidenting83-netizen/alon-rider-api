@@ -58,6 +58,8 @@ namespace AlonRider.UI
         private readonly Image _flipSafeZone;
         private readonly Image _flipProgress;
         private readonly RectTransform _flipDotPivot;
+        private readonly RectTransform _flipTickLeftPivot;
+        private readonly RectTransform _flipTickRightPivot;
         private readonly CachedLabel _flipCenterLabel;
         private readonly TextBuffer _flipScratch = new TextBuffer(24);
         private bool _flipMeterVisible;
@@ -116,7 +118,7 @@ namespace AlonRider.UI
             UiFactory.Stretch(_goal.Text.rectTransform);
             _goal.Text.rectTransform.offsetMin = new Vector2(8f, 0f);
             _goal.Text.rectTransform.offsetMax = new Vector2(-8f, 0f);
-            UiFactory.AutoSize(_goal, 10f, 14f);
+            UiFactory.AutoSize(_goal, 11f, 14.5f);
 
             // ---- Chill group (ride time only)
             _chillGroup = UiFactory.NewImage("RideChip", _root, UiSprites.RoundedRect, UiTheme.Chip, true, false).rectTransform;
@@ -127,14 +129,14 @@ namespace AlonRider.UI
             _popup = UiFactory.NewLabel("Popup", _root, 28f, UiTheme.Text, TextAlignmentOptions.Center, true, false, true);
             UiFactory.AutoSize(_popup, 14f, 28f);
             _status = UiFactory.NewLabel("Status", _root, 17f, UiTheme.Text, TextAlignmentOptions.Center, true, false, true);
-            UiFactory.AutoSize(_status, 11f, 17f);
+            UiFactory.AutoSize(_status, 12f, 17f);
 
-            _tipChip = UiFactory.NewImage("TipChip", _root, UiSprites.RoundedRect, new Color(0.02f, 0.08f, 0.14f, 0.62f), true, false).rectTransform;
+            _tipChip = UiFactory.NewImage("TipChip", _root, UiSprites.RoundedRect, new Color(0.02f, 0.08f, 0.14f, 0.78f), true, false).rectTransform;
             _tip = UiFactory.NewLabel("Tip", _tipChip, 15f, UiTheme.Text, TextAlignmentOptions.Center, false, true);
             UiFactory.Stretch(_tip.Text.rectTransform);
             _tip.Text.rectTransform.offsetMin = new Vector2(10f, 4f);
             _tip.Text.rectTransform.offsetMax = new Vector2(-10f, -4f);
-            UiFactory.AutoSize(_tip, 10f, 15f);
+            UiFactory.AutoSize(_tip, 11f, 15f);
 
             _cameraButton = UiFactory.NewButton("Camera", _root, 13f, false, onCycleCamera);
             _cameraButton.Background.color = new Color(0.04f, 0.12f, 0.2f, 0.62f);
@@ -172,11 +174,15 @@ namespace AlonRider.UI
             dot.rectTransform.anchoredPosition = new Vector2(0f, -8f);
             dot.rectTransform.sizeDelta = new Vector2(10f, 10f);
 
+            // Colorblind-safe physical radial bracket ticks marking exact landing zone boundaries
+            _flipTickLeftPivot = CreateBracketTick("FlipTickL", _flipMeterGroup);
+            _flipTickRightPivot = CreateBracketTick("FlipTickR", _flipMeterGroup);
+
             _flipCenterLabel = UiFactory.NewLabel("FlipLabel", _flipMeterGroup, 14f, UiTheme.Text, TextAlignmentOptions.Center, true, true, true);
             UiFactory.Stretch(_flipCenterLabel.Text.rectTransform);
-            _flipCenterLabel.Text.rectTransform.offsetMin = new Vector2(10f, 10f);
-            _flipCenterLabel.Text.rectTransform.offsetMax = new Vector2(-10f, -10f);
-            UiFactory.AutoSize(_flipCenterLabel, 9f, 14f);
+            _flipCenterLabel.Text.rectTransform.offsetMin = new Vector2(8f, 8f);
+            _flipCenterLabel.Text.rectTransform.offsetMax = new Vector2(-8f, -8f);
+            UiFactory.AutoSize(_flipCenterLabel, 10.5f, 14f);
 
             PlaceAll(UiLayout.Hud(640f, 360f));      // a first guess; Layout() runs with the real size before the first frame
             UiFactory.PlaceTopLeft(_flipMeterGroup, new Rect(640f * 0.5f - 46f, 114f, 92f, 92f));
@@ -191,6 +197,19 @@ namespace AlonRider.UI
             Image chip = UiFactory.NewImage(name, parent, UiSprites.RoundedRect, UiTheme.Chip, true, false);
             _scoreChipRect = chip.rectTransform;
             return UiFactory.NewLabel("ScoreCaption", parent, 12f, UiTheme.TextDim, TextAlignmentOptions.Left, false);
+        }
+
+        private static RectTransform CreateBracketTick(string name, RectTransform parent)
+        {
+            RectTransform pivot = UiFactory.NewRect(name, parent);
+            UiFactory.Stretch(pivot);
+            Image tick = UiFactory.NewImage("Tick", pivot, UiSprites.White, UiTheme.Text, false, false);
+            tick.rectTransform.anchorMin = new Vector2(0.5f, 1f);
+            tick.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            tick.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            tick.rectTransform.anchoredPosition = new Vector2(0f, -7f);
+            tick.rectTransform.sizeDelta = new Vector2(3f, 12f);
+            return pivot;
         }
 
         private RectTransform _scoreChipRect;
@@ -377,6 +396,8 @@ namespace AlonRider.UI
                 _flipTolShown = tolDeg;
                 _flipSafeZone.fillAmount = Mathf.Clamp01((tolDeg * 2f) / 360f);
                 _flipSafeZone.rectTransform.localEulerAngles = new Vector3(0f, 0f, tolDeg);
+                _flipTickLeftPivot.localEulerAngles = new Vector3(0f, 0f, tolDeg);
+                _flipTickRightPivot.localEulerAngles = new Vector3(0f, 0f, -tolDeg);
             }
 
             if (s.flipActive)
@@ -398,10 +419,11 @@ namespace AlonRider.UI
                 }
 
                 int degInt = Mathf.RoundToInt(totalDeg);
-                if (degInt != _flipDegShown)
+                if (degInt != _flipDegShown || inZone != _flipInZoneShown)
                 {
                     _flipDegShown = degInt;
                     _flipScratch.Clear().Append(degInt).Append('\u00B0');
+                    if (inZone) _flipScratch.Append(' ').Append(Loc.Get(Str.FlipSafeBadge));
                     _flipCenterLabel.Set(_flipScratch);
                     _flipCenterLabel.SetColor(inZone ? UiTheme.FlipMeterSafeZone : UiTheme.Text);
                 }

@@ -62,7 +62,7 @@ namespace AlonRider.UI
                     UiFactory.Stretch(l.Text.rectTransform);
                     l.Text.rectTransform.offsetMin = new Vector2(3f, 3f);
                     l.Text.rectTransform.offsetMax = new Vector2(-3f, -3f);
-                    UiFactory.AutoSize(l, 9f, 14f);
+                    UiFactory.AutoSize(l, 10.5f, 14f);
                     l.Set(Labels[i]);
                     _labels[i] = l;
                 }
@@ -75,7 +75,7 @@ namespace AlonRider.UI
             UiFactory.Stretch(_flipLabel.Text.rectTransform);
             _flipLabel.Text.rectTransform.offsetMin = new Vector2(3f, 3f);
             _flipLabel.Text.rectTransform.offsetMax = new Vector2(-3f, -3f);
-            UiFactory.AutoSize(_flipLabel, 8.5f, 14f);
+            UiFactory.AutoSize(_flipLabel, 10f, 14f);
             _flipLabel.Set(Str.PadFlip);
             _flipPad.gameObject.SetActive(false);
         }

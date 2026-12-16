@@ -47,6 +47,23 @@ namespace AlonRider.Audio
             if (deniedClip == null) _procDenied = BuildDenied(0.14f);
         }
 
+        private void Start()
+        {
+#if UNITY_6000_0_OR_NEWER
+            AlonAudioManager mgr = FindFirstObjectByType<AlonAudioManager>();
+#else
+            AlonAudioManager mgr = FindObjectOfType<AlonAudioManager>();
+#endif
+            if (mgr != null && mgr.SfxMixerGroup != null)
+                AttachMixerGroup(mgr.SfxMixerGroup);
+        }
+
+        public void AttachMixerGroup(UnityEngine.Audio.AudioMixerGroup sfxGroup)
+        {
+            if (oneShotSource != null && sfxGroup != null)
+                oneShotSource.outputAudioMixerGroup = sfxGroup;
+        }
+
         private void OnDestroy()
         {
             if (_procWhoosh != null) Destroy(_procWhoosh);

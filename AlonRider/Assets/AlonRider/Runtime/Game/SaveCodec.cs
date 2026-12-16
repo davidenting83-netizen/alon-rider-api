@@ -80,6 +80,9 @@ namespace AlonRider.Game
                 return new SaveData();
             }
 
+            bool hasMusicKey = json.IndexOf("\"musicOn\"", StringComparison.Ordinal) >= 0;
+            if (!hasMusicKey && data.settings != null) data.settings.musicOn = true;
+
             if (probe.version > SaveData.CurrentVersion)
             {
                 data.Sanitize();

@@ -29,5 +29,8 @@ CBUFFER_START(UnityPerMaterial)
     float4 _FoamJ;
     float4 _FoamK;
     float4 _FoamL;
+    float4 _FoamDetail;
+    float4 _LipPolish;
+    float4 _CausticsParams;
 CBUFFER_END
 #endif

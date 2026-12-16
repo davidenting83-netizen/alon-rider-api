@@ -33,6 +33,7 @@ float3 AR_ShadeOcean(float3 wp, float2 q, float3 nrm)
     // ---- per-wave masks (same terms as the prototype, max-combined over waves) ----
     float y = wp.y;
     float thinD = 0.0, white = 0.0, trail = 0.0, lip = 0.0, feather = 0.0, streak = 0.0;
+    float shoreSoft = 0.0, underLip = 0.0, lipCurl = 0.0;
     int waveCount = (int)(_AR_Params[0].z + 0.5);
     float4 brk = _AR_Params[2];
     [loop]
@@ -50,19 +51,38 @@ float3 AR_ShadeOcean(float3 wp, float2 q, float3 nrm)
         trail   = max(trail,   amp * broken * smoothstep(_FoamB.x, _FoamB.y, d) * exp(min(d, 0.0) / _FoamA.w) * _FoamA.z);
         lip     = max(lip,     amp * exp(-AR_Sq((d - _FoamB.z) / _FoamB.w)) * exp(-AR_Sq((rel - _FoamC.x) / _FoamC.y)) * _FoamC.z);
         feather = max(feather, amp * exp(-AR_Sq((d - _FoamD.x) / _FoamD.y)) * _FoamC.w);
+
+        // Soft foam shoreline on broken whitewater leading edge & crest curl polish
+        float shoreEdge = smoothstep(_FoamB.x + 2.2, _FoamB.x - 1.4, d) * smoothstep(-3.0, 2.2, d);
+        shoreSoft = max(shoreSoft, amp * broken * shoreEdge * _FoamDetail.w);
+        float lipProx = exp(-AR_Sq((d - (_FoamB.z + 0.35)) / (_FoamB.w * 1.45)));
+        underLip  = max(underLip, amp * lipProx * saturate(1.0 - n.y) * smoothstep(-4.0, 6.0, rel));
+        lipCurl   = max(lipCurl,  amp * exp(-AR_Sq((d - _FoamB.z) / max(_FoamB.w * 0.85, 0.1))) * smoothstep(-2.0, 8.0, rel));
 #if !defined(AR_LOW)
         float sn = smoothstep(_FoamI.x, _FoamI.y, AR_FbmR(float2(q.x * _FoamF.w, d * _FoamG.x + t * _FoamG.y)));
         streak  = max(streak,  amp * sn * exp(-AR_Sq((d - _FoamD.z) / _FoamD.w)) * _FoamE.x);
 #endif
     }
 
-    // ---- body colour + light through thin crest ----
+    // ---- body colour + light through thin crest + improved lip shading ----
     float thin = smoothstep(_ThinShape.x, _ThinShape.y, y) * thinD;
     float3 body = lerp(_BodyDeep.rgb, _BodyShallow.rgb, saturate(n.y * 0.5 + dot(n, sun) * 0.5));
-    body = lerp(body, _ThinTint.rgb, thin * _ThinMix.x);
-    body += _ThinGlow.rgb * thin * pow(max(dot(-V, sun) * 0.5 + 0.5, 0.0), _ThinMix.y);
+    body *= (1.0 - saturate(underLip * _LipPolish.x));
+    body = lerp(body, _ThinTint.rgb, saturate(thin * (_ThinMix.x + _LipPolish.w * lipCurl)));
+    body += _ThinGlow.rgb * (thin + lipCurl * 0.35) * pow(max(dot(-V, sun) * 0.5 + 0.5, 0.0), _ThinMix.y);
 
-    // ---- sky reflection + glitter ----
+    // ---- subtle caustics on High tier only ----
+#if defined(AR_CAUSTICS) && !defined(AR_LOW) && !defined(AR_LITE_DETAIL)
+    float caustFade = 1.0 / (1.0 + dist * _CausticsParams.w);
+    float2 cUv1 = wp.xz * _CausticsParams.x + float2(t * _CausticsParams.y * 0.37, -t * _CausticsParams.y * 0.61);
+    float2 cUv2 = wp.xz * (_CausticsParams.x * 1.43) + float2(-t * _CausticsParams.y * 0.52, t * _CausticsParams.y * 0.29);
+    float c1 = 1.0 - abs(AR_FbmR(cUv1) * 2.0 - 1.0);
+    float c2 = 1.0 - abs(AR_FbmA(cUv2) * 2.0 - 1.0);
+    float caustics = pow(saturate(c1 * c2 * 1.35), 3.0) * _CausticsParams.z * caustFade * saturate(n.y * 0.8 + 0.2);
+    body += _ThinTint.rgb * caustics;
+#endif
+
+    // ---- sky reflection + glitter + lip rim highlight ----
     float3 R = reflect(-V, n);
     R.y = abs(R.y);
     float fres = _Fresnel.x + (1.0 - _Fresnel.x) * pow(1.0 - max(dot(n, V), 0.0), _Fresnel.y);
@@ -74,23 +94,28 @@ float3 AR_ShadeOcean(float3 wp, float2 q, float3 nrm)
     float3 col = lerp(body, sky, saturate(fres));
     float sp = max(dot(R, sun), 0.0);
     col += _GlitterColor.rgb * (pow(sp, _Glitter.x) * _Glitter.y + pow(sp, _Glitter.z) * _Glitter.w);
+    float lipRim = pow(1.0 - saturate(dot(n, V)), _LipPolish.z) * lipCurl * _LipPolish.y;
+    col += (_FoamLit.rgb * 0.6 + _ThinTint.rgb * 0.4) * lipRim;
 
-    // ---- foam ----
+    // ---- foam (scrolling detail + soft shoreline wash) ----
     float lace = AR_FbmR(wp.xz * _FoamE.z + float2(0.0, -t * _FoamF.x));
 #if defined(AR_LOW)
     float lace2 = lace;
 #else
     float lace2 = AR_FbmA(wp.xz * _FoamE.w + float2(t * _FoamF.y, t * _FoamF.z));
+    float scrollDetail = AR_FbmR(wp.xz * (_FoamE.w * 1.65) + float2(t * _FoamDetail.x, t * _FoamDetail.y));
+    lace2 = saturate(lace2 * (1.0 - _FoamDetail.z) + scrollDetail * _FoamDetail.z);
 #endif
-    float amt = max(max(white, trail), max(lip, feather));
+    float amt = max(max(white, trail), max(lip, max(feather, shoreSoft * 0.65)));
     float foam = smoothstep(1.0 - amt, _FoamL.x - amt * _FoamL.y, lace * _FoamL.z + lace2 * _FoamL.w) * step(0.001, amt);
     float swellFoam = 0.0;
 #if !defined(AR_LOW) && !defined(AR_LITE_DETAIL)
     swellFoam = smoothstep(_FoamJ.x, _FoamJ.y, y) * (1.0 - smoothstep(_FoamJ.z, _FoamJ.w, y))
               * smoothstep(_FoamK.x, _FoamK.y, lace2) * _FoamE.y;
 #endif
+    float shoreWash = shoreSoft * smoothstep(0.32, 0.85, lace * 0.55 + lace2 * 0.45) * 0.55;
     foam = saturate(max(foam, smoothstep(_FoamK.z, _FoamK.w, white))
-                    + streak * smoothstep(_FoamI.z, _FoamI.w, lace2) + swellFoam);
+                    + streak * smoothstep(_FoamI.z, _FoamI.w, lace2) + swellFoam + shoreWash);
     float3 foamCol = lerp(_FoamShade.rgb, _FoamLit.rgb, saturate(dot(n, sun) * _FoamH.x + lace2 * _FoamH.y));
     col = lerp(col, foamCol, foam);
 

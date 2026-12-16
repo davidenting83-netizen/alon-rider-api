@@ -120,6 +120,9 @@ namespace AlonRider.Game
         /// <summary>A line was shown that should be spoken (AI-generated clips only; key is null when no clip exists yet). See Loc.VoiceKey.</summary>
         public event Action<VoiceCue> VoiceRequested;
         public event Action SettingsChanged;
+        public event Action ComboBanked;
+        public event Action GoalCompleted;
+        public event Action<bool> GameEnded;
 
         // ------------------------------------------------------------------ lifecycle
         private void Awake()
@@ -283,6 +286,7 @@ namespace AlonRider.Game
                     }
                 }
                 RiderState s = rider.State;
+                if (_sm.State == GameState.Playing) UpdateContextualTutorials(in s);
                 UpdateFlipPadAndDeniedInput(in s);
                 UpdateStatus(in s);
                 bool catchOrUp = recovery != null && recovery.IsRecovering && recovery.Phase >= RecoveryPhase.Catch;
@@ -560,6 +564,7 @@ namespace AlonRider.Game
         public void SetQuality(QualityChoice q) { Settings.QualityChoice = q; CommitSettings(); }
         public void SetStance(Stance s) { Settings.Stance = s; CommitSettings(); }
         public void SetSound(bool on) { Settings.soundOn = on; CommitSettings(); }
+        public void SetMusic(bool on) { Settings.musicOn = on; CommitSettings(); }
         public void SetReduceMotion(bool on) { Settings.reduceMotion = on; CommitSettings(); }
 
         private void CommitSettings()
@@ -653,6 +658,7 @@ namespace AlonRider.Game
             TextBuffer b = BeginPopup(1, StatusTone.Good);
             if (b != null) { b.Append(Loc.Get(Str.PopupCombo)).Append(" +").AppendGrouped(points); PopupVersion++; }
             Haptics.Pulse(HapticKind.Light);
+            ComboBanked?.Invoke();
         }
 
         private void OnGoalCompleted(int bonus)
@@ -661,6 +667,7 @@ namespace AlonRider.Game
             if (b != null) { b.Append(Loc.Get(Str.PopupGoalDone)).Append(" +").AppendGrouped(bonus); PopupVersion++; }
             Say(Str.PopupGoalDone);
             Haptics.Pulse(HapticKind.Medium);
+            GoalCompleted?.Invoke();
         }
 
         // ------------------------------------------------------------------ rider events
@@ -884,6 +891,7 @@ namespace AlonRider.Game
             if (touch != null) touch.SetActive(false);
             ClearPopup();
             Say(Str.GameOverMessage);
+            GameEnded?.Invoke(_newBest);
             FlushSave();
         }
 
@@ -905,7 +913,42 @@ namespace AlonRider.Game
             _popupShown = false;
         }
 
-        /// <summary>Shows the next tip that was never shown (controls first, then the one of the current mode) and remembers it in the save.</summary>
+        /// <summary>Contextual triggers for step-by-step first-run tutorials (Turn -> Pump -> Jump -> Flip -> Mode).</summary>
+        private void UpdateContextualTutorials(in RiderState s)
+        {
+            if (s.fall != RiderFallState.Ok || _save == null || rider == null) return;
+            SaveData d = _save.Data;
+
+            if (!d.HasFlag(TutorialFlags.PumpTip) && d.HasFlag(TutorialFlags.TurnTip) &&
+                (Mathf.Abs(s.lean) > 0.25f || _rideSeconds >= 3.5f) && _tipTimer <= config.tipSeconds - 2.2f)
+            {
+                ShowOneTimeTip(TutorialFlags.PumpTip, Str.TipPump);
+                return;
+            }
+            if (!d.HasFlag(TutorialFlags.JumpTip) && RiderSim.CanLaunch(s, rider.Config))
+            {
+                ShowOneTimeTip(TutorialFlags.JumpTip, Str.TipJump);
+                return;
+            }
+            if (!d.HasFlag(TutorialFlags.FlipTip) && s.air && s.big && s.flipAvail)
+            {
+                ShowOneTimeTip(TutorialFlags.FlipTip, Str.TipFlip);
+            }
+        }
+
+        private void ShowOneTimeTip(TutorialFlags flag, Str tip)
+        {
+            SaveData d = _save.Data;
+            d.SetFlag(flag);
+            if (flag == TutorialFlags.TurnTip || flag == TutorialFlags.JumpTip)
+                d.SetFlag(TutorialFlags.Controls);
+            _save.MarkDirty();
+            TipLine = tip;
+            _tipTimer = config.tipSeconds;
+            Say(tip);
+        }
+
+        /// <summary>Shows the next tip that was never shown (Turn -> Pump -> Jump -> Mode) and remembers it in the save.</summary>
         private void NextTip()
         {
             TipLine = Str.None;
@@ -913,15 +956,12 @@ namespace AlonRider.Game
             SaveData d = _save.Data;
             Str tip = Str.None;
             TutorialFlags flag = TutorialFlags.None;
-            if (!d.HasFlag(TutorialFlags.Controls)) { tip = Str.TipControls; flag = TutorialFlags.Controls; }
+            if (!d.HasFlag(TutorialFlags.TurnTip) && !d.HasFlag(TutorialFlags.Controls)) { tip = Str.TipTurn; flag = TutorialFlags.TurnTip; }
+            else if (!d.HasFlag(TutorialFlags.PumpTip) && _rideSeconds >= 2.5f) { tip = Str.TipPump; flag = TutorialFlags.PumpTip; }
             else if (_mode == GameMode.Chill && !d.HasFlag(TutorialFlags.ChillTip)) { tip = Str.TipChill; flag = TutorialFlags.ChillTip; }
             else if (_mode == GameMode.Score && !d.HasFlag(TutorialFlags.ScoreTip)) { tip = Str.TipScore; flag = TutorialFlags.ScoreTip; }
             if (tip == Str.None) return;
-            d.SetFlag(flag);
-            _save.MarkDirty();
-            TipLine = tip;
-            _tipTimer = config.tipSeconds;
-            Say(tip);
+            ShowOneTimeTip(flag, tip);
         }
 
         private static VoiceCue MakeCue(Str id)

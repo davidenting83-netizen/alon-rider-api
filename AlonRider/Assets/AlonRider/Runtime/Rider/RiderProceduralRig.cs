@@ -59,8 +59,13 @@ namespace AlonRider.Rider
         private float _paddlePhase;
         private float _paddleIntensity;
         private float? _footWeightOverride;
+        private float _tubeDragWeight01;
 
         public bool Goofy { get { return _goofy; } }
+        public Vector3 TrailHandWorldPos { get { return _goofy ? _leftHandPosWS : _rightHandPosWS; } }
+        public float TubeDragActive01 { get { return _tubeDragWeight01; } }
+        public float PaddleStrokePhase { get { return _paddlePhase; } }
+        public float PaddleIntensity { get { return _paddleIntensity; } }
 
         public void BindRigReferences(
             RigBuilder builder,
@@ -285,20 +290,21 @@ namespace AlonRider.Rider
             float targetRW = flipActive ? 0.35f : config.handBalanceWeight;
 
             // Tube trailing hand drag against wave wall (inside turn / crest side = +X in regular, -X in goofy)
-            if (tubeWeight > 0.02f && !fallen && onBoard)
+            _tubeDragWeight01 = (!fallen && onBoard) ? Mathf.Clamp01(tubeWeight) : 0f;
+            if (_tubeDragWeight01 > 0.02f)
             {
                 Vector3 dragOff = config.tubeDragLocalOffset;
                 if (_goofy) dragOff.x = -dragOff.x;
                 Vector3 dragWS = deckTransform.TransformPoint(dragOff);
                 if (_goofy)
                 {
-                    wantLeftWS = Vector3.Lerp(wantLeftWS, dragWS, tubeWeight);
-                    targetLW = Mathf.Lerp(targetLW, config.handTubeDragWeight, tubeWeight);
+                    wantLeftWS = Vector3.Lerp(wantLeftWS, dragWS, _tubeDragWeight01);
+                    targetLW = Mathf.Lerp(targetLW, config.handTubeDragWeight, _tubeDragWeight01);
                 }
                 else
                 {
-                    wantRightWS = Vector3.Lerp(wantRightWS, dragWS, tubeWeight);
-                    targetRW = Mathf.Lerp(targetRW, config.handTubeDragWeight, tubeWeight);
+                    wantRightWS = Vector3.Lerp(wantRightWS, dragWS, _tubeDragWeight01);
+                    targetRW = Mathf.Lerp(targetRW, config.handTubeDragWeight, _tubeDragWeight01);
                 }
             }
 

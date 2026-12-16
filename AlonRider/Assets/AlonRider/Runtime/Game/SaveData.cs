@@ -22,6 +22,8 @@ namespace AlonRider.Game
         /// <summary>Stance as a number.</summary>
         public int stance = 0;
         public bool soundOn = true;
+        /// <summary>Part 8: Relaxing background music option in Chill mode.</summary>
+        public bool musicOn = true;
         /// <summary>Accessibility: disables camera shake, speed FOV kick, and strong air/flip camera swings.</summary>
         public bool reduceMotion = false;
 

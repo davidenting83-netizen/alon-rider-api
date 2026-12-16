@@ -100,6 +100,8 @@ namespace AlonRider.Ocean
             _material = new Material(source) { name = "AR_Ocean_Runtime_" + e.name };
             if (e.waterShader == WaterShaderLevel.Medium) _material.EnableKeyword("AR_LITE_DETAIL");
             else _material.DisableKeyword("AR_LITE_DETAIL");
+            if (e.waterShader == WaterShaderLevel.Full) _material.EnableKeyword("AR_CAUSTICS");
+            else _material.DisableKeyword("AR_CAUSTICS");
 
             _meshObject = new GameObject("OceanSurface");
             _meshObject.transform.SetParent(transform, false);

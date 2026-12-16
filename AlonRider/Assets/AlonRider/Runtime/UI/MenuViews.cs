@@ -152,7 +152,7 @@ namespace AlonRider.UI
     public sealed class PauseMenuView : MenuPanel
     {
         private readonly GameManager _gm;
-        private readonly UiButton _camera, _assist, _haptics, _quality, _stance, _sound, _reduceMotion;
+        private readonly UiButton _camera, _assist, _haptics, _quality, _stance, _sound, _music, _reduceMotion;
         private readonly UiSlider _sensSlider;
         private readonly CachedLabel _sensValue;
         private readonly CachedLabel _title;
@@ -161,14 +161,14 @@ namespace AlonRider.UI
             : base("PauseMenu", canvasRoot)
         {
             _gm = gm;
-            const float pad = 20f, colW = 250f, gapX = 20f, rowH = 44f, gapY = 6f, nameW = 96f;
+            const float pad = 20f, colW = 250f, gapX = 20f, rowH = 44f, gapY = 5f, nameW = 96f;
             const float cardW = 560f;
 
             _title = UiFactory.NewLabel("Title", Card, 26f, UiTheme.Text, TextAlignmentOptions.Left, true);
             _title.Set(Str.PauseTitle);
-            UiFactory.PlaceTopLeft(_title.Text.rectTransform, R(pad, 12f, 400f, 34f));
+            UiFactory.PlaceTopLeft(_title.Text.rectTransform, R(pad, 10f, 400f, 34f));
 
-            const float gridTop = 52f;
+            const float gridTop = 50f;
             _camera = Cell(0, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetCamera, CycleCamera);
             _assist = Cell(1, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetAssist, ToggleAssist);
 
@@ -194,10 +194,11 @@ namespace AlonRider.UI
             _quality = Cell(4, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetGraphics, CycleQuality);
             _stance = Cell(5, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetStance, ToggleStance);
             _sound = Cell(6, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetSound, ToggleSound);
-            _reduceMotion = Cell(7, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetReduceMotion, ToggleReduceMotion);
+            _music = Cell(7, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetMusic, ToggleMusic);
+            _reduceMotion = Cell(8, gridTop, pad, colW, gapX, rowH, gapY, nameW, Str.SetReduceMotion, ToggleReduceMotion);
 
-            float by = gridTop + 4 * (rowH + gapY) + 8f;
-            const float bh = 52f, bw = 162f, bg = 12f;
+            float by = gridTop + 5 * (rowH + gapY) + 6f;
+            const float bh = 50f, bw = 162f, bg = 12f;
             UiButton resume = UiFactory.NewButton("Resume", Card, 20f, false, onResume);
             resume.Label.Set(Str.PauseResume);
             resume.SetSelected(true);
@@ -238,6 +239,7 @@ namespace AlonRider.UI
         private void CycleQuality() { _gm.SetQuality((QualityChoice)(((int)_gm.Settings.QualityChoice + 1) % 4)); Refresh(); }
         private void ToggleStance() { _gm.SetStance(_gm.Settings.Stance == Stance.Regular ? Stance.Goofy : Stance.Regular); Refresh(); }
         private void ToggleSound() { _gm.SetSound(!_gm.Settings.soundOn); Refresh(); }
+        private void ToggleMusic() { _gm.SetMusic(!_gm.Settings.musicOn); Refresh(); }
         private void ToggleReduceMotion() { _gm.SetReduceMotion(!_gm.Settings.reduceMotion); Refresh(); }
         private void OnSensSliderChanged(float val)
         {
@@ -257,6 +259,7 @@ namespace AlonRider.UI
             _assist.Label.Set(s.assist ? Str.On : Str.Off);
             _haptics.Label.Set(s.haptics ? Str.On : Str.Off);
             _sound.Label.Set(s.soundOn ? Str.On : Str.Off);
+            _music.Label.Set(s.musicOn ? Str.On : Str.Off);
             _reduceMotion.Label.Set(s.reduceMotion ? Str.On : Str.Off);
             _stance.Label.Set(s.Stance == Stance.Goofy ? Str.StanceGoofy : Str.StanceRegular);
             switch (s.QualityChoice)

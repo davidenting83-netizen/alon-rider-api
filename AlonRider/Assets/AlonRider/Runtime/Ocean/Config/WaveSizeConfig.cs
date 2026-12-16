@@ -81,6 +81,37 @@ namespace AlonRider.Ocean
             Validate();
         }
 
+        [ContextMenu("Apply Part 8 Balance Pass")]
+        public void ApplyPart8Balance()
+        {
+            ApplyPart8Balance(sizeClass);
+        }
+
+        public void ApplyPart8Balance(WaveSizeClass c)
+        {
+            sizeClass = c;
+            speedScale = 1f;
+            switch (c)
+            {
+                case WaveSizeClass.Small:
+                    heightRange = new Vector2(1.50f, 2.15f);
+                    frontWidth = 3.10f; backWidth = 7.20f; lean = 0.65f;
+                    peelSpeed = 4.80f; tubeCapable = false; scoreMultiplier = 1.00f;
+                    break;
+                case WaveSizeClass.Large:
+                    heightRange = new Vector2(3.85f, 5.15f);
+                    frontWidth = 4.65f; backWidth = 10.60f; lean = 1.88f;
+                    peelSpeed = 7.50f; tubeCapable = true; scoreMultiplier = 1.75f;
+                    break;
+                default:
+                    heightRange = new Vector2(2.50f, 3.35f);
+                    frontWidth = 3.85f; backWidth = 8.60f; lean = 1.48f;
+                    peelSpeed = 6.20f; tubeCapable = false; scoreMultiplier = 1.30f;
+                    break;
+            }
+            Validate();
+        }
+
         private void Reset()
         {
             ApplyDefaults(sizeClass);

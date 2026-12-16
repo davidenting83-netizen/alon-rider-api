@@ -27,7 +27,11 @@ namespace AlonRider.Game
         Controls = 1,
         ChillTip = 2,
         ScoreTip = 4,
-        PauseTip = 8
+        PauseTip = 8,
+        TurnTip = 16,
+        PumpTip = 32,
+        JumpTip = 64,
+        FlipTip = 128
     }
 
     /// <summary>A request for a spoken line. The audio part plays the clip named by <see cref="key"/> (null = no clip recorded yet).</summary>
@@ -36,5 +40,12 @@ namespace AlonRider.Game
         public string key;
         public int priority;
         public Str text;
+    }
+
+    /// <summary>Lightweight zero-allocation UI audio bus so AlonRider.UI triggers click SFX without circular asmdef references.</summary>
+    public static class UiAudioEvents
+    {
+        public static event Action ClickRequested;
+        public static void RaiseClick() { ClickRequested?.Invoke(); }
     }
 }

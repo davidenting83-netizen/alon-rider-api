@@ -329,6 +329,24 @@ namespace AlonRider.Rider
             coyoteTime = 0.11f;
         }
 
+        [ContextMenu("Apply Part 8 Balance Pass")]
+        public void ApplyPart8Balance()
+        {
+            ApplyPart7InputFeelTuning();
+            flipBaseRate = 6.75f;
+            flipBoostPerPress = 0.30f;
+            flipMaxSpeedBoost = 1.70f;
+            flipMinSafetyMargin = 0.15f;
+            flipCleanPitchStrictDeg = 25f;
+            flipCleanPitchAssistDeg = 35f;
+            flipSketchyPitchDeg = 55f;
+            flipBasePoints = 1500;
+            flipGrabBonusPoints = 400;
+            flipCleanSpeedBoost = 2.4f;
+            flipSlowMoScale = 0.50f;
+            OnValidate();
+        }
+
         [ContextMenu("Reset To Prototype Values")]
         public void ResetToPrototypeValues()
         {

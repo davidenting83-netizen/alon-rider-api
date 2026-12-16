@@ -118,6 +118,19 @@ namespace AlonRider.Ocean
             }
         }
 
+        [ContextMenu("Apply Part 8 Balance Pass")]
+        public void ApplyPart8Balance()
+        {
+            gapMinSeconds = 15f;
+            gapMaxSeconds = 25f;
+            inSetGapSpan = 0.55f;
+            betweenSetGapStart = 0.65f;
+            minSeparationMeters = 64f;
+            firstWaveDistance = 64f;
+            selectHysteresis = 4.2f;
+            OnValidate();
+        }
+
         private void OnValidate()
         {
             if (gapMaxSeconds < gapMinSeconds) gapMaxSeconds = gapMinSeconds;

@@ -36,7 +36,7 @@ namespace AlonRider.UI
         // Natural (unscaled) card sizes of the three menus, in UI units. The views build to these; UiLayoutTests checks they fit.
         public static readonly Vector2 MainMenuCard = new Vector2(440f, 292f);
         public static readonly Vector2 MainMenuCardWithResume = new Vector2(440f, 352f);
-        public static readonly Vector2 PauseCard = new Vector2(560f, 328f);
+        public static readonly Vector2 PauseCard = new Vector2(560f, 367f);
         public static readonly Vector2 GameOverCard = new Vector2(440f, 298f);
 
         /// <summary>

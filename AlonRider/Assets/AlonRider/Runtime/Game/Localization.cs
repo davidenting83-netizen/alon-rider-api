@@ -35,6 +35,7 @@ namespace AlonRider.Game
         SetGraphics,
         SetStance,
         SetSound,
+        SetMusic,
         SetReduceMotion,
         On,
         Off,
@@ -130,7 +131,14 @@ namespace AlonRider.Game
         PopupGrabBackflip,
         PopupSketchyFlip,
         FallDiskarsya,
-        FlipBoostHint
+        FlipBoostHint,
+
+        // ---- Part 8 UX & tutorial steps
+        TipTurn,
+        TipPump,
+        TipJump,
+        TipFlip,
+        FlipSafeBadge
     }
 
     /// <summary>
@@ -198,6 +206,7 @@ namespace AlonRider.Game
             t[(int)Str.SetGraphics] = "Grapiks";
             t[(int)Str.SetStance] = "Tindig";
             t[(int)Str.SetSound] = "Tunog";
+            t[(int)Str.SetMusic] = "Musika";
             t[(int)Str.SetReduceMotion] = "Bawasan galaw";
             t[(int)Str.On] = "On";
             t[(int)Str.Off] = "Off";
@@ -294,6 +303,13 @@ namespace AlonRider.Game
             t[(int)Str.PopupSketchyFlip] = "Muntik na!";
             t[(int)Str.FallDiskarsya] = "Diskarsya! Mali ang lapag";
             t[(int)Str.FlipBoostHint] = "Pindutin uli = mas mabilis";
+
+            // Part 8 UX & tutorial steps
+            t[(int)Str.TipTurn] = "I-drag pakaliwa o pakanan ang screen para lumiko.";
+            t[(int)Str.TipPump] = "Idiin ang PUMP habang lumiliko para bumilis!";
+            t[(int)Str.TipJump] = "Pindutin ang TALON malapit sa tuktok ng alon!";
+            t[(int)Str.TipFlip] = "Mataas na ere! Pindutin ang FLIP o i-swipe pababa.";
+            t[(int)Str.FlipSafeBadge] = "OK!";
             return t;
         }
 

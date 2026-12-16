@@ -28,6 +28,9 @@ Shader "AlonRider/Ocean Low"
         _FoamJ ("Foam J: swellLo0, swellHi0, swellLo1, swellHi1", Vector) = (0.34,0.56,0.6,1.1)
         _FoamK ("Foam K: swellMaskLo, Hi, whiteSolidLo, Hi", Vector) = (0.66,0.8,0.75,1)
         _FoamL ("Foam L: threshHi, threshAmt, laceW1, laceW2", Vector) = (1.3,0.7,0.65,0.5)
+        _FoamDetail ("Foam Detail: scrollU, scrollV, detailGain, shoreSoftness", Vector) = (0.35,-0.55,0.24,0.45)
+        _LipPolish ("Lip Polish: underShade, curlRim, rimPow, translucency", Vector) = (0.28,0.34,4.5,0.30)
+        _CausticsParams ("Caustics: scale, speed, strength, distFade", Vector) = (0.42,0.72,0.16,0.03)
     }
 
     SubShader

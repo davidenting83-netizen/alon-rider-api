@@ -34,6 +34,23 @@ namespace AlonRider.Game
             return c;
         }
 
+        [ContextMenu("Apply Part 8 Balance Pass")]
+        public void ApplyPart8Balance()
+        {
+            if (score == null) score = new ScoreRules();
+            score.comboWindow = 4.2f;
+            score.goalBonusBase = 550;
+            score.scoreGoalBase = 4500;
+            score.tubeBonusPerSecond = 250;
+            score.waveSizeGoals = true;
+            score.backflipGoal = true;
+            score.useWaveMultiplier = true;
+            popupSeconds = 1.6f;
+            tipSeconds = 6.5f;
+            hintCooldown = 9.0f;
+            OnValidate();
+        }
+
         private void OnValidate()
         {
             if (score == null) score = new ScoreRules();

@@ -74,6 +74,14 @@ namespace AlonRider.Ocean
         [Tooltip("foam threshold: hi 1.3, amt 0.7, laceWeight1 0.65, laceWeight2 0.5")]
         public Vector4 foamL = new Vector4(1.3f, 0.7f, 0.65f, 0.5f);
 
+        [Header("Part 8: Water Polish (scrolling foam detail, lip shading, caustics, shoreline)")]
+        [Tooltip("x = scrollU (0.35), y = scrollV (-0.55), z = detailGain (0.24), w = soft shoreline foam gain (0.45)")]
+        public Vector4 foamDetail = new Vector4(0.35f, -0.55f, 0.24f, 0.45f);
+        [Tooltip("x = under-lip shade (0.28), y = crest curl rim gain (0.34), z = rim Fresnel pow (4.5), w = lip translucency gain (0.30)")]
+        public Vector4 lipPolish = new Vector4(0.28f, 0.34f, 4.5f, 0.30f);
+        [Tooltip("High-tier caustics: x = scale (0.42), y = scroll speed (0.72), z = strength (0.16), w = dist fade (0.03)")]
+        public Vector4 causticsParams = new Vector4(0.42f, 0.72f, 0.16f, 0.03f);
+
         public int Revision { get; private set; }
 
         private void OnValidate() { Revision++; }
@@ -104,6 +112,9 @@ namespace AlonRider.Ocean
         private static readonly int IdFoamJ = Shader.PropertyToID("_FoamJ");
         private static readonly int IdFoamK = Shader.PropertyToID("_FoamK");
         private static readonly int IdFoamL = Shader.PropertyToID("_FoamL");
+        private static readonly int IdFoamDetail = Shader.PropertyToID("_FoamDetail");
+        private static readonly int IdLipPolish = Shader.PropertyToID("_LipPolish");
+        private static readonly int IdCausticsParams = Shader.PropertyToID("_CausticsParams");
 
         /// <summary>Pushes every value into a water material. SetVector is used on purpose (no colour-space conversion).</summary>
         public void ApplyTo(Material m)
@@ -135,6 +146,9 @@ namespace AlonRider.Ocean
             m.SetVector(IdFoamJ, foamJ);
             m.SetVector(IdFoamK, foamK);
             m.SetVector(IdFoamL, foamL);
+            m.SetVector(IdFoamDetail, foamDetail);
+            m.SetVector(IdLipPolish, lipPolish);
+            m.SetVector(IdCausticsParams, causticsParams);
         }
     }
 }

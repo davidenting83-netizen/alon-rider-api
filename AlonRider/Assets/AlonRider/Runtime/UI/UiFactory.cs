@@ -166,7 +166,7 @@ namespace AlonRider.UI
                 Stretch(b.Label.Text.rectTransform);
                 b.Label.Text.rectTransform.offsetMin = new Vector2(8f, 2f);
                 b.Label.Text.rectTransform.offsetMax = new Vector2(-8f, -2f);
-                AutoSize(b.Label, Mathf.Max(10f, titleSize * 0.6f), titleSize);
+                AutoSize(b.Label, Mathf.Max(11f, titleSize * 0.62f), titleSize);
             }
 
             if (onClick != null)
@@ -227,6 +227,7 @@ namespace AlonRider.UI
         private static void Tick()
         {
             Haptics.Pulse(HapticKind.Tick);
+            UiAudioEvents.RaiseClick();
         }
     }
 }
